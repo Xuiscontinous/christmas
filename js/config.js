@@ -75,6 +75,9 @@ export const STATE = {
     hand: { detected: false, x: 0, y: 0 },
     rotation: { x: 0, y: 0 },
     userControllingCamera: false,  // 鼠标拖拽期间暂停自转
+    revealPhotos: false,           // 照片是否开始"被唤醒"
+    photoReveal: 0,                // 唤醒进度 0→1
+    snowScale: 1,                  // 雪量 0.4 / 0.8 / 1.2
 };
 
 /**

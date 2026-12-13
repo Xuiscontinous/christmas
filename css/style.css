@@ -732,3 +732,599 @@ input[type='file'] {
 .gate-skip:hover {
     color: #efd98c;
 }
+
+/* ============ 手势教练 ============ */
+#gesture-coach {
+    position: absolute;
+    left: 24px;
+    top: 96px;
+    z-index: 12;
+    pointer-events: none;
+    padding: 12px 14px;
+    border: 1px solid rgba(212, 175, 55, 0.3);
+    border-radius: 12px;
+    background: rgba(8, 14, 24, 0.5);
+    backdrop-filter: blur(10px);
+    min-width: 150px;
+    animation: fade-in 0.4s ease both;
+}
+
+#gesture-coach[hidden] {
+    display: none;
+}
+
+.coach-title {
+    margin: 0 0 8px;
+    color: #fceea7;
+    font-size: 12px;
+    letter-spacing: 1px;
+}
+
+.coach-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 13px;
+    padding: 3px 0;
+    transition: color 0.3s;
+}
+
+.coach-row b {
+    font-size: 16px;
+    font-weight: 400;
+}
+
+.coach-row .tick {
+    margin-left: auto;
+    color: #7dffcf;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+.coach-row.done {
+    color: #ffe9a8;
+}
+
+.coach-row.done .tick {
+    opacity: 1;
+}
+
+.coach-row.done .tick::after {
+    content: '✓';
+}
+
+.coach-foot {
+    margin: 8px 0 0;
+    font-size: 11px;
+    color: #7dffcf;
+    min-height: 14px;
+}
+
+/* ============ 顶部小提示 ============ */
+#toast {
+    position: absolute;
+    top: 20%;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+    padding: 10px 22px;
+    border-radius: 999px;
+    background: rgba(8, 14, 24, 0.6);
+    border: 1px solid rgba(255, 214, 130, 0.4);
+    color: #ffe9b8;
+    font-size: 15px;
+    letter-spacing: 2px;
+    box-shadow: 0 0 30px rgba(255, 214, 130, 0.25);
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+}
+
+#toast.show {
+    opacity: 1;
+}
+
+/* ============ 设置面板 ============ */
+#settings {
+    position: absolute;
+    inset: 0;
+    z-index: 86;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    box-sizing: border-box;
+    background: rgba(5, 13, 26, 0.72);
+    backdrop-filter: blur(6px);
+}
+
+#settings[hidden] {
+    display: none;
+}
+
+.settings-card {
+    position: relative;
+    width: 100%;
+    max-width: 380px;
+    padding: 28px;
+    box-sizing: border-box;
+    border: 1px solid rgba(212, 175, 55, 0.4);
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(16, 22, 36, 0.97), rgba(9, 13, 22, 0.98));
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+    text-align: center;
+}
+
+.settings-card h2 {
+    margin: 0 0 20px;
+    color: #fceea7;
+    font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+    font-weight: 400;
+    letter-spacing: 4px;
+    font-size: 20px;
+}
+
+.setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.setting-row > span {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 13px;
+    letter-spacing: 1px;
+}
+
+.chips {
+    display: flex;
+    gap: 6px;
+}
+
+.chip {
+    background: rgba(212, 175, 55, 0.1);
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    color: #efd98c;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.25s, color 0.25s;
+}
+
+.chip:hover,
+.chip.active {
+    background: #d4af37;
+    color: #000;
+}
+
+.settings-note {
+    margin: 14px 0 0;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.4);
+}
+
+@media (max-width: 720px) {
+    #gesture-coach {
+        left: 50%;
+        right: auto;
+        top: 92px;
+        transform: translateX(-50%);
+    }
+}
+
+/* 控制坞容得下更多按钮：允许换行，避免溢出 */
+.dock {
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: min(940px, 94vw);
+    border-radius: 24px;
+}
+
+/* ============ 回忆相册（右侧抽屉） ============ */
+#gallery {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(340px, 86vw);
+    z-index: 70;
+    transform: translateX(105%);
+    transition: transform 0.35s ease;
+    background: rgba(9, 15, 26, 0.92);
+    border-left: 1px solid rgba(212, 175, 55, 0.3);
+    backdrop-filter: blur(14px);
+    display: flex;
+    flex-direction: column;
+    padding: 18px;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+#gallery.open {
+    transform: translateX(0);
+    pointer-events: auto;
+}
+
+.gallery-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.gallery-head h3 {
+    margin: 0;
+    color: #fceea7;
+    font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+    font-weight: 400;
+    font-size: 16px;
+    letter-spacing: 3px;
+}
+
+.gallery-close {
+    background: none;
+    border: 0;
+    color: rgba(212, 175, 55, 0.8);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    overflow-y: auto;
+    align-content: start;
+    flex: 1;
+}
+
+.gallery-grid .thumb {
+    padding: 0;
+    border: 1px solid rgba(212, 175, 55, 0.25);
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: pointer;
+    background: #000;
+    aspect-ratio: 1 / 1.25;
+    transition: border-color 0.25s, box-shadow 0.25s;
+}
+
+.gallery-grid .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.gallery-grid .thumb:hover {
+    border-color: #d4af37;
+    box-shadow: 0 0 16px rgba(212, 175, 55, 0.3);
+}
+
+.gallery-empty {
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 12px;
+    text-align: center;
+    margin: auto 0;
+}
+
+/* 让 8 个按钮在桌面排成一行，不出现“设置”单独掉到第二行 */
+.dock {
+    max-width: min(1100px, 96vw);
+}
+
+.dock-btn {
+    padding: 9px 14px;
+    font-size: 12.5px;
+    letter-spacing: 1px;
+}
+
+/* 相册：缩略图 + 删除按钮 + 底部添加/拍照 */
+.thumb-wrap {
+    position: relative;
+    aspect-ratio: 1 / 1.25;
+}
+
+.gallery-grid .thumb-wrap .thumb {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+}
+
+.thumb-del {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid rgba(212, 175, 55, 0.55);
+    background: rgba(0, 0, 0, 0.62);
+    color: #ffd27a;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: background 0.2s, color 0.2s;
+}
+
+.thumb-del:hover {
+    background: #b02020;
+    color: #fff;
+    border-color: #b02020;
+}
+
+.gallery-foot {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.gallery-foot .chip {
+    flex: 1;
+    text-align: center;
+}
+
+/* ============ 拍照倒计时 / 闪光 / 撤销 ============ */
+#countdown {
+    position: absolute;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+    font-size: clamp(96px, 22vw, 180px);
+    font-weight: 700;
+    color: #ffe9a8;
+    text-shadow: 0 0 40px rgba(255, 214, 130, 0.65), 0 0 90px rgba(255, 190, 90, 0.35);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+#countdown[hidden] {
+    display: none;
+}
+
+#countdown.show {
+    opacity: 1;
+}
+
+#flash {
+    position: absolute;
+    inset: 0;
+    z-index: 95;
+    background: #fff;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+}
+
+#flash[hidden] {
+    display: none;
+}
+
+#flash.on {
+    opacity: 0.9;
+    transition: opacity 0.05s ease;
+}
+
+#undo {
+    position: absolute;
+    left: 50%;
+    bottom: 112px;
+    transform: translateX(-50%);
+    z-index: 76;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px 8px 16px;
+    border-radius: 999px;
+    background: rgba(8, 14, 24, 0.72);
+    border: 1px solid rgba(212, 175, 55, 0.4);
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 13px;
+    letter-spacing: 1px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+#undo[hidden] {
+    display: none;
+}
+
+#undo-btn {
+    background: #d4af37;
+    color: #000;
+    border: 0;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+#undo-btn:hover {
+    background: #ffe08a;
+}
+
+/* ============ 画面：中心提亮 + 四周暗角 ============ */
+#vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background:
+        radial-gradient(58% 54% at 50% 46%, rgba(255, 214, 130, 0.06), transparent 70%),
+        radial-gradient(120% 100% at 50% 42%, transparent 40%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+/* 面板打开时：树轻微虚化后退（专注态） */
+#canvas-container {
+    transition: filter 0.35s ease, transform 0.35s ease;
+}
+
+body.dim-scene #canvas-container {
+    filter: brightness(0.66) blur(2px);
+    transform: scale(0.985);
+}
+
+/* 标题副标题更克制 */
+.subtitle {
+    font-size: clamp(11px, 1.4vw, 13px);
+    margin-top: 8px;
+    opacity: 0.85;
+}
+
+/* 摄像头框弱化，识别到手才亮 */
+.webcam-frame {
+    border-width: 1px;
+    border-color: rgba(212, 175, 55, 0.28);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+    opacity: 0.82;
+    transition: opacity 0.3s, border-color 0.3s, box-shadow 0.3s;
+}
+
+.hand-detected .webcam-frame {
+    opacity: 1;
+    border-color: rgba(120, 255, 190, 0.75);
+    box-shadow: 0 0 24px rgba(120, 255, 190, 0.45);
+}
+
+/* ============ 开箱引导 ============ */
+#gift-intro {
+    position: absolute;
+    inset: 0;
+    z-index: 83;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    box-sizing: border-box;
+    background: rgba(5, 13, 26, 0.7);
+    backdrop-filter: blur(6px);
+    animation: fade-in 0.5s ease both;
+}
+
+#gift-intro[hidden] {
+    display: none;
+}
+
+.intro-mark {
+    font-size: 46px;
+    color: #ffe9a8;
+    text-shadow: 0 0 30px rgba(255, 214, 130, 0.7);
+    margin-bottom: 8px;
+    animation: intro-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes intro-pulse {
+    0%, 100% { transform: scale(1); opacity: 0.85; }
+    50% { transform: scale(1.15); opacity: 1; }
+}
+
+/* ============ 拍照取景器 ============ */
+#viewfinder {
+    position: absolute;
+    inset: 0;
+    z-index: 88;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(3, 8, 16, 0.55);
+    backdrop-filter: blur(2px);
+}
+
+#viewfinder[hidden] {
+    display: none;
+}
+
+.vf-frame {
+    width: min(560px, 86vw);
+    aspect-ratio: 4 / 3;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(212, 175, 55, 0.6);
+    box-shadow: 0 0 50px rgba(0, 0, 0, 0.7);
+    background: #000;
+}
+
+.vf-frame video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+}
+
+/* ============ 拆信后的收尾 ============ */
+#end-prompt {
+    position: absolute;
+    left: 50%;
+    bottom: 112px;
+    transform: translateX(-50%);
+    z-index: 77;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px 8px 16px;
+    border-radius: 999px;
+    background: rgba(8, 14, 24, 0.74);
+    border: 1px solid rgba(212, 175, 55, 0.42);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 13px;
+    letter-spacing: 1px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+#end-prompt[hidden] {
+    display: none;
+}
+
+#end-card-btn {
+    background: #d4af37;
+    color: #000;
+    border: 0;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+#end-card-btn:hover {
+    background: #ffe08a;
+}
+
+#end-close-btn {
+    background: none;
+    border: 0;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+/* ============ 统一面板入场动画 ============ */
+.letter-card,
+.settings-card,
+.onboarding-card {
+    animation: panel-in 0.32s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+
+@keyframes panel-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}

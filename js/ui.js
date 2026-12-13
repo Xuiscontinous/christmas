@@ -2,10 +2,11 @@
  * 界面：加载遮罩、上传按钮、首次引导、保存图片、快捷键、状态条。
  */
 import { STATE } from './config.js';
-import { handleImageUpload } from './photos.js';
-import { saveImage } from './capture.js';
+import { handleImageUpload, addCanvasPhoto, captureWebcamFrame, getPhotoItems, removePhoto } from './photos.js';
+import { saveCard } from './capture.js';
 import { isDemoMode } from './demo.js';
-import { startAudio, toggleSound } from './audio.js';
+import { startAudio, toggleSound, playChime, playPop, playShutter } from './audio.js';
+import { setSnowDensity } from './snow.js';
 
 const SEEN_KEY = 'grand-luxury-tree:onboarded';
 
@@ -15,6 +16,9 @@ let onboardingEl = null;
 let letterEl = null;
 let startGateEl = null;
 let wechatTipEl = null;
+let coachEl = null;
+let toastEl = null;
+let settingsEl = null;
 
 export function initUI() {
     statusEl = document.getElementById('status-info');
@@ -23,11 +27,16 @@ export function initUI() {
     letterEl = document.getElementById('letter');
     startGateEl = document.getElementById('start-gate');
     wechatTipEl = document.getElementById('wechat-tip');
+    coachEl = document.getElementById('gesture-coach');
+    toastEl = document.getElementById('toast');
+    settingsEl = document.getElementById('settings');
 
     document.getElementById('file-input').addEventListener('change', handleImageUpload);
     document.getElementById('folder-input').addEventListener('change', handleImageUpload);
-    document.getElementById('save-btn').addEventListener('click', onSave);
-    document.getElementById('help-btn').addEventListener('click', () => toggleOnboarding(true));
+    document.getElementById('help-link').addEventListener('click', () => {
+        if (settingsEl) settingsEl.hidden = true;
+        toggleOnboarding(true);
+    });
     document.getElementById('onboarding-close').addEventListener('click', () => {
         toggleOnboarding(false);
         startAudio();
@@ -43,24 +52,109 @@ export function initUI() {
         soundBtn.textContent = toggleSound() ? '声音开' : '声音关';
     });
 
+    document.getElementById('card-btn').addEventListener('click', onCard);
+
+    // 回忆相册（右侧抽屉）+ 拍照挂树
+    const galleryEl = document.getElementById('gallery');
+    const setGallery = (open) => {
+        if (!galleryEl) return;
+        galleryEl.classList.toggle('open', open);
+        galleryEl.setAttribute('aria-hidden', open ? 'false' : 'true');
+        updateDim();
+    };
+    document.getElementById('gallery-btn').addEventListener('click', () => setGallery(true));
+    document.getElementById('gallery-close').addEventListener('click', () => setGallery(false));
+    // 点相册以外的地方也能收起
+    document.addEventListener('pointerdown', (e) => {
+        if (!galleryEl || !galleryEl.classList.contains('open')) return;
+        const t = e.target;
+        if (t && t.closest && (galleryEl.contains(t) || t.closest('#gallery-btn'))) return;
+        setGallery(false);
+    });
+    document.getElementById('gallery-snap').addEventListener('click', onSnap);
+    document.getElementById('snap-btn').addEventListener('click', onSnap);
+    window.addEventListener('tree:photos-changed', buildGallery);
+    buildGallery();
+
+    const settingsBtn = document.getElementById('settings-btn');
+    if (settingsBtn) settingsBtn.addEventListener('click', () => {
+        if (settingsEl) { settingsEl.hidden = false; updateDim(); }
+    });
+    const settingsClose = document.getElementById('settings-close');
+    if (settingsClose) settingsClose.addEventListener('click', () => {
+        if (settingsEl) { settingsEl.hidden = true; updateDim(); }
+    });
+
+    // 画质切换（重新载入页面）
+    document.querySelectorAll('.chips[data-group="quality"] .chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+            const u = new URL(location.href);
+            u.searchParams.set('quality', chip.dataset.q);
+            location.href = u.href;
+        });
+    });
+    // 雪量
+    document.querySelectorAll('.chips[data-group="snow"] .chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+            document.querySelectorAll('.chips[data-group="snow"] .chip').forEach((c) => c.classList.remove('active'));
+            chip.classList.add('active');
+            setSnowDensity(chip.dataset.snow);
+        });
+    });
+
+    // 手势教练 + 首次识别到手的仪式
+    window.addEventListener('tree:hand-first', () => {
+        showCoach();
+        showToast('看到你啦 ✧');
+        playChime();
+        window.dispatchEvent(new Event('tree:celebrate'));
+        window.dispatchEvent(new Event('tree:start-reveal'));
+    });
+    window.addEventListener('tree:gesture-first', (e) => markGesture(e.detail));
+
     // 摄像头授权 / 微信提示
     document.getElementById('wechat-continue').addEventListener('click', () => {
         if (wechatTipEl) wechatTipEl.hidden = true;
+        showGiftIntro();
+    });
+    const giftOpen = document.getElementById('gift-open');
+    if (giftOpen) giftOpen.addEventListener('click', () => {
+        const gi = document.getElementById('gift-intro');
+        if (gi) gi.hidden = true;
+        startAudio();
         showStartGate();
     });
     document.getElementById('cam-start').addEventListener('click', () => {
         if (startGateEl) startGateEl.hidden = true;
         startAudio();
+        showCoach();
         window.dispatchEvent(new Event('tree:request-gestures'));
     });
     document.getElementById('cam-skip').addEventListener('click', () => {
         if (startGateEl) startGateEl.hidden = true;
+        hideCoach();
         const w = document.getElementById('webcam-wrapper');
         if (w) w.style.display = 'none';
         setStatus('未开启摄像头 · 拖动旋转、滚轮缩放，T / S 切换形态');
+        window.dispatchEvent(new Event('tree:start-reveal'));
     });
     window.addEventListener('tree:camera-failed', () => {
+        hideCoach();
+        window.dispatchEvent(new Event('tree:start-reveal'));
         showStartGate('没拿到摄像头权限。点一下浏览器地址栏的锁形图标，把「摄像头」设为允许，再点重试。');
+    });
+
+    // 拆信后的收尾：带走一张卡片
+    const endCard = document.getElementById('end-card-btn');
+    if (endCard) endCard.addEventListener('click', (e) => {
+        const p = document.getElementById('end-prompt');
+        if (p) p.hidden = true;
+        onCard(e);
+    });
+    const endClose = document.getElementById('end-close-btn');
+    if (endClose) endClose.addEventListener('click', () => {
+        const p = document.getElementById('end-prompt');
+        if (p) p.hidden = true;
     });
 
     // 浏览器要求音乐必须由用户手势触发：任何第一次点击/触摸都启动一次
@@ -72,8 +166,10 @@ export function initUI() {
     const skipGate = isDemoMode() || params.has('mode') || params.has('nointro');
     if (!skipGate) maybeShowGate();
 
-    // 调试/分享用：?letter=1 直接展开信
+    // 调试/分享用：?letter=1 直接展开信；?settings=1 直接打开设置；?gallery=1 直接打开相册
     if (params.has('letter')) toggleLetter(true);
+    if (params.has('settings') && settingsEl) settingsEl.hidden = false;
+    if (params.has('gallery')) setGallery(true);
 }
 
 /* ---------- 摄像头授权引导 ---------- */
@@ -99,7 +195,31 @@ async function maybeShowGate() {
         window.dispatchEvent(new Event('tree:request-gestures'));
         return;
     }
-    showStartGate();
+    showGiftIntro();
+}
+
+function showGiftIntro() {
+    const gi = document.getElementById('gift-intro');
+    if (gi) gi.hidden = false;
+    updateDim();
+}
+
+/** 只要有面板/抽屉/信件打开，就把背景树轻微虚化变暗，形成"专注态"。 */
+function updateDim() {
+    const g = document.getElementById('gallery');
+    const l = document.getElementById('letter');
+    const s = document.getElementById('settings');
+    const dim = Boolean((g && g.classList.contains('open')) || (l && !l.hidden) || (s && !s.hidden));
+    document.body.classList.toggle('dim-scene', dim);
+}
+
+let endPromptTimer = 0;
+function showEndPrompt() {
+    const el = document.getElementById('end-prompt');
+    if (!el) return;
+    el.hidden = false;
+    clearTimeout(endPromptTimer);
+    endPromptTimer = setTimeout(() => { el.hidden = true; }, 9000);
 }
 
 function showStartGate(errorMsg) {
@@ -120,8 +240,238 @@ function showStartGate(errorMsg) {
 
 function toggleLetter(show) {
     if (!letterEl) return;
+    const wasOpen = !letterEl.hidden;
     letterEl.hidden = !show;
-    if (show) startAudio();
+    updateDim();
+    if (show) {
+        startAudio();
+        playChime();
+    } else if (wasOpen) {
+        showEndPrompt();
+    }
+}
+
+/* ---------- 手势教练 / 顶部提示 ---------- */
+
+function showCoach() {
+    if (coachEl) coachEl.hidden = false;
+}
+
+function hideCoach() {
+    if (coachEl) coachEl.hidden = true;
+}
+
+function markGesture(type) {
+    if (!coachEl) return;
+    const row = coachEl.querySelector(`.coach-row[data-g="${type}"]`);
+    if (row) row.classList.add('done');
+    const done = coachEl.querySelectorAll('.coach-row.done').length;
+    const foot = document.getElementById('coach-foot');
+    if (foot && done >= 3) foot.textContent = '都学会啦，可以拆开信了';
+}
+
+let toastTimer = 0;
+function showToast(text) {
+    if (!toastEl) return;
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    requestAnimationFrame(() => toastEl.classList.add('show'));
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+        toastEl.classList.remove('show');
+        setTimeout(() => { toastEl.hidden = true; }, 500);
+    }, 2200);
+}
+
+/* ---------- 分享卡片 ---------- */
+
+async function onCard(e) {
+    const btn = e.currentTarget;
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '生成中…';
+    try {
+        const ok = await saveCard();
+        btn.textContent = ok ? '已生成' : '失败';
+    } catch (err) {
+        console.error('[tree] 生成分享卡片失败', err);
+        btn.textContent = '失败';
+    }
+    setTimeout(() => {
+        btn.textContent = label;
+        btn.disabled = false;
+    }, 1600);
+}
+
+/* ---------- 相册 + 拍照挂树 ---------- */
+
+let snapBusy = false;
+
+async function onSnap() {
+    if (snapBusy) return;
+    if (!captureWebcamFrame()) {
+        showToast('先开启摄像头才能拍照');
+        return;
+    }
+    snapBusy = true;
+    startAudio();
+    openViewfinder();
+    await runCountdown();
+    const canvas = captureWebcamFrame();
+    closeViewfinder();
+    flashScreen();
+    playShutter();
+    if (canvas && addCanvasPhoto(canvas)) {
+        showToast('拍到啦，挂上树了');
+        window.dispatchEvent(new Event('tree:start-reveal'));
+    }
+    snapBusy = false;
+}
+
+function openViewfinder() {
+    const vf = document.getElementById('viewfinder');
+    const v = document.getElementById('viewfinder-video');
+    const main = document.getElementById('webcam');
+    if (!vf || !v) return;
+    if (main && main.srcObject) {
+        v.srcObject = main.srcObject;
+        v.play().catch(() => {});
+    }
+    vf.hidden = false;
+}
+
+function closeViewfinder() {
+    const vf = document.getElementById('viewfinder');
+    const v = document.getElementById('viewfinder-video');
+    if (v) {
+        try {
+            v.srcObject = null;
+        } catch {
+            // 忽略
+        }
+    }
+    if (vf) vf.hidden = true;
+}
+
+function runCountdown() {
+    return new Promise((resolve) => {
+        const el = document.getElementById('countdown');
+        if (!el) {
+            resolve();
+            return;
+        }
+        let n = 3;
+        el.hidden = false;
+        el.textContent = n;
+        requestAnimationFrame(() => el.classList.add('show'));
+        playPop();
+        const iv = setInterval(() => {
+            n -= 1;
+            if (n > 0) {
+                el.textContent = n;
+                playPop();
+            } else {
+                clearInterval(iv);
+                el.classList.remove('show');
+                setTimeout(() => {
+                    el.hidden = true;
+                }, 180);
+                resolve();
+            }
+        }, 700);
+    });
+}
+
+function flashScreen() {
+    const f = document.getElementById('flash');
+    if (!f) return;
+    f.hidden = false;
+    requestAnimationFrame(() => f.classList.add('on'));
+    setTimeout(() => {
+        f.classList.remove('on');
+        setTimeout(() => {
+            f.hidden = true;
+        }, 520);
+    }, 70);
+}
+
+let undoTimer = 0;
+function showUndo(text, onUndo) {
+    const el = document.getElementById('undo');
+    const txt = document.getElementById('undo-text');
+    const btn = document.getElementById('undo-btn');
+    if (!el) return;
+    if (txt) txt.textContent = text;
+    el.hidden = false;
+    clearTimeout(undoTimer);
+    if (btn) {
+        btn.onclick = () => {
+            el.hidden = true;
+            clearTimeout(undoTimer);
+            if (onUndo) onUndo();
+        };
+    }
+    undoTimer = setTimeout(() => {
+        el.hidden = true;
+    }, 3200);
+}
+
+function buildGallery() {
+    const grid = document.getElementById('gallery-grid');
+    const empty = document.getElementById('gallery-empty');
+    if (!grid) return;
+
+    const items = getPhotoItems();
+    grid.innerHTML = '';
+    if (empty) empty.hidden = items.length > 0;
+
+    items.forEach((item) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'thumb-wrap';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'thumb';
+
+        const img = document.createElement('img');
+        img.alt = '回忆';
+        img.loading = 'lazy';
+        try {
+            img.src = item.canvas.toDataURL('image/jpeg', 0.72);
+        } catch {
+            // 忽略异常
+        }
+        btn.appendChild(img);
+
+        btn.addEventListener('click', () => {
+            STATE.mode = 'FOCUS';
+            STATE.focusTarget = item.mesh;
+            const g = document.getElementById('gallery');
+            if (g) {
+                g.classList.remove('open');
+                g.setAttribute('aria-hidden', 'true');
+            }
+        });
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'thumb-del';
+        del.textContent = '×';
+        del.setAttribute('aria-label', '删除这张');
+        del.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const canvas = item.canvas;
+            removePhoto(item.mesh);
+            showUndo('已删除一张', () => {
+                addCanvasPhoto(canvas);
+                showToast('已恢复');
+            });
+        });
+
+        wrap.appendChild(btn);
+        wrap.appendChild(del);
+        grid.appendChild(wrap);
+    });
 }
 
 /* ---------- 首次引导 ---------- */
@@ -147,27 +497,6 @@ function toggleOnboarding(show) {
     }
 }
 
-/* ---------- 保存图片 ---------- */
-
-async function onSave(e) {
-    const btn = e.currentTarget;
-    const label = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = '保存中…';
-
-    try {
-        const ok = await saveImage();
-        btn.textContent = ok ? '已保存' : '保存失败';
-    } catch (err) {
-        console.error('[tree] 保存图片失败', err);
-        btn.textContent = '保存失败';
-    }
-
-    setTimeout(() => {
-        btn.textContent = label;
-        btn.disabled = false;
-    }, 1600);
-}
 
 /* ---------- 快捷键 ---------- */
 

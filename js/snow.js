@@ -2,7 +2,7 @@
  * 飘雪。挂在 scene 而非 mainGroup 上，所以树旋转时雪不会跟着转。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
+import { CONFIG, STATE } from './config.js';
 import { scene, clock } from './scene.js';
 import { createSnowflakeTexture } from './utils.js';
 
@@ -54,14 +54,15 @@ export function createSnow() {
 
 export function updateSnow(dt) {
     if (!snowSystem) return;
-
     const positions = snowSystem.geometry.attributes.position.array;
     const t = clock.elapsedTime;
+    // 手势扰动：手往哪边移，风雪就往哪边飘
+    const wind = STATE.hand.detected ? STATE.hand.x * 22 * dt : 0;
 
     for (let i = 0; i < CONFIG.particles.snowCount; i++) {
         // 乘 dt：原实现每帧固定位移，144Hz 屏幕上雪会下得比 60Hz 快一倍多
         positions[i * 3 + 1] -= fallSpeeds[i] * dt;
-        positions[i * 3] += Math.sin(t * 2 + i) * swayAmounts[i] * dt;
+        positions[i * 3] += Math.sin(t * 2 + i) * swayAmounts[i] * dt + wind;
 
         if (positions[i * 3 + 1] < RESET_BELOW) {
             positions[i * 3] = THREE.MathUtils.randFloatSpread(AREA.x);
@@ -71,4 +72,13 @@ export function updateSnow(dt) {
     }
 
     snowSystem.geometry.attributes.position.needsUpdate = true;
+}
+
+/** 设置雪量（light | normal | heavy），调整雪花大小和不透明度。 */
+export function setSnowDensity(level) {
+    const map = { light: 0.45, normal: 1, heavy: 1.6 };
+    STATE.snowScale = map[level] ?? 1;
+    if (!snowSystem) return;
+    snowSystem.material.opacity = Math.min(1, 0.45 + 0.3 * STATE.snowScale);
+    snowSystem.material.size = 0.4 * Math.min(1.6, Math.max(0.6, STATE.snowScale));
 }

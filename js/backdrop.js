@@ -15,6 +15,10 @@ const H = 900;
 
 let mesh = null;
 let cam = null;
+let auroraMesh = null;
+let auroraMat = null;
+let auroraBaseW = 0;
+let bdTime = 0;
 
 export function createBackdrop(camera) {
     cam = camera;
@@ -36,8 +40,57 @@ export function createBackdrop(camera) {
     mesh.frustumCulled = false;
 
     camera.add(mesh);
+    // 外观回退到 GitHub 那版：只保留静态极光背景，不再叠加会飘、会溢光的动态层
+    // createAuroraOverlay(camera);
     layoutBackdrop();
     return mesh;
+}
+
+/** 会缓慢飘动的极光层（叠在静态背景前面，单独做动画）。 */
+function createAuroraOverlay(camera) {
+    const texture = new THREE.CanvasTexture(paintAuroraOnly());
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    auroraMat = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        opacity: 0.4,
+        blending: THREE.AdditiveBlending,
+        depthTest: false,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+    });
+
+    auroraMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), auroraMat);
+    auroraMesh.position.set(0, 0, -BACKDROP_DIST + 8);
+    auroraMesh.renderOrder = -999;
+    auroraMesh.frustumCulled = false;
+    camera.add(auroraMesh);
+}
+
+/** 每帧让极光轻轻横向飘动 + 呼吸。 */
+export function updateBackdrop(dt) {
+    if (!auroraMesh || !auroraMat) return;
+    bdTime += dt;
+    auroraMesh.position.x = Math.sin(bdTime * 0.12) * auroraBaseW * 0.05;
+    auroraMat.opacity = 0.2 + 0.09 * (0.5 + 0.5 * Math.sin(bdTime * 0.5));
+}
+
+/** 只画极光（透明背景），给会动的叠加层用。 */
+function paintAuroraOnly() {
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    drawAuroraRibbon(ctx, { baseY: H * 0.33, amp: 64, freq: 1.05, phase: 0.4, len: H * 0.18, hue: 150, alpha: 0.5, rayFreq: 9 });
+    drawAuroraRibbon(ctx, { baseY: H * 0.27, amp: 92, freq: 0.75, phase: 2.1, len: H * 0.15, hue: 174, alpha: 0.4, rayFreq: 7 });
+    drawAuroraRibbon(ctx, { baseY: H * 0.42, amp: 46, freq: 1.5, phase: 1.0, len: H * 0.10, hue: 284, alpha: 0.16, rayFreq: 12 });
+    drawAuroraEdge(ctx, { baseY: H * 0.30, amp: 70, freq: 0.9, phase: 0.9, hue: 150 });
+    drawAuroraRays(ctx, H * 0.30, H * 0.20);
+
+    return canvas;
 }
 
 /** 相机 fov / 宽高比变化时，把背景平面重新撑满整个视锥。 */
@@ -48,6 +101,12 @@ export function layoutBackdrop() {
     const w = h * cam.aspect;
     mesh.scale.set(w, h, 1);
     mesh.position.z = -BACKDROP_DIST;
+
+    auroraBaseW = w * 1.34;
+    if (auroraMesh) {
+        auroraMesh.scale.set(auroraBaseW, h * 1.16, 1);
+        auroraMesh.position.set(0, 0, -BACKDROP_DIST + 8);
+    }
 }
 
 /* ============================ 绘制 ============================ */

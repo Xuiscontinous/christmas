@@ -130,3 +130,57 @@ function startBells(fx) {
         if (soundOn && started && Math.random() < 0.72) ring();
     }, 1500);
 }
+
+/* ---------- 关键时刻音效 ---------- */
+
+function blip(freq, when, dur, vol) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const g = ctx.createGain();
+    const t = ctx.currentTime + when;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g);
+    g.connect(master);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+}
+
+/** 拆信 / 识别到手时的一声轻铃。 */
+export function playChime() {
+    if (!ctx || !started) return;
+    blip(1046.5, 0, 1.4, 0.09);
+    blip(1568.0, 0.08, 1.2, 0.05);
+}
+
+/** 炸成星云时的一串上扬音。 */
+export function playScatter() {
+    if (!ctx || !started) return;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((f, i) => blip(f, i * 0.05, 0.7, 0.05));
+}
+
+/** 普通点击的一次轻响。 */
+export function playPop() {
+    if (!ctx || !started) return;
+    blip(880, 0, 0.18, 0.05);
+}
+
+/** 拍照快门「咔哒」。 */
+export function playShutter() {
+    if (!ctx || !started) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1400, t);
+    osc.frequency.exponentialRampToValueAtTime(320, t + 0.07);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.07, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    osc.connect(gain);
+    gain.connect(master);
+    osc.start(t);
+    osc.stop(t + 0.13);
+}

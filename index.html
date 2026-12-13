@@ -37,30 +37,51 @@
     </div>
 
     <div id="canvas-container"></div>
+    <div id="vignette"></div>
 
     <div id="ui-layer">
         <header class="hero">
             <h1><span class="name">秦梦婷</span> 圣诞快乐</h1>
-            <p class="subtitle">这棵会发光的树，只为你一个人亮起</p>
+            <p class="subtitle">这个冬天，想送你一棵会发光的树</p>
         </header>
 
-        <p class="hint-text">拖动旋转 · 滚轮缩放 · 按 H 隐藏界面 · T 聚成树 · S 散开</p>
-
         <div class="dock">
-            <label class="dock-btn">
-                选照片
-                <input type="file" id="file-input" multiple accept="image/*">
-            </label>
-            <label class="dock-btn">
-                选文件夹
-                <input type="file" id="folder-input" webkitdirectory directory multiple>
-            </label>
+            <button class="dock-btn" id="gallery-btn" type="button">相册</button>
+            <button class="dock-btn" id="snap-btn" type="button">拍照</button>
             <span class="dock-sep"></span>
             <button class="dock-btn" id="letter-btn" type="button">拆开信</button>
-            <button class="dock-btn" id="save-btn" type="button">保存画面</button>
-            <button class="dock-btn" id="help-btn" type="button">玩法说明</button>
-            <button class="dock-btn" id="sound-btn" type="button">声音开</button>
+            <button class="dock-btn" id="settings-btn" type="button">设置</button>
         </div>
+
+        <!-- 手势教练：识别到就逐项打勾 -->
+        <div id="gesture-coach" hidden>
+            <p class="coach-title">伸出手，试试看</p>
+            <div class="coach-row" data-g="fist"><b>✊</b>握拳<span class="tick"></span></div>
+            <div class="coach-row" data-g="open"><b>🖐️</b>张开<span class="tick"></span></div>
+            <div class="coach-row" data-g="pinch"><b>🤏</b>捏合<span class="tick"></span></div>
+            <p class="coach-foot" id="coach-foot"></p>
+        </div>
+
+        <div id="toast" hidden>看到你啦 ✧</div>
+    </div>
+
+    <!-- 拍照取景器 -->
+    <div id="viewfinder" hidden>
+        <div class="vf-frame">
+            <video id="viewfinder-video" autoplay playsinline muted></video>
+        </div>
+    </div>
+
+    <!-- 拍照倒计时 / 闪光 / 删除撤销 -->
+    <div id="countdown" hidden></div>
+    <div id="flash" hidden></div>
+    <div id="undo" hidden><span id="undo-text">已删除一张</span><button id="undo-btn" type="button">撤销</button></div>
+
+    <!-- 拆信后的收尾：带走一张卡片 -->
+    <div id="end-prompt" hidden>
+        <span>这棵树，留一张带走？</span>
+        <button id="end-card-btn" type="button">带走这张卡片</button>
+        <button id="end-close-btn" type="button" aria-label="关闭">×</button>
     </div>
 
     <!-- 拆信：一封写给她的信 -->
@@ -111,6 +132,53 @@
         </div>
     </div>
 
+    <!-- 设置：音乐 / 画质 / 雪量 -->
+    <div id="settings" hidden>
+        <div class="settings-card">
+            <button class="letter-close" id="settings-close" type="button" aria-label="关闭">×</button>
+            <h2>设置</h2>
+            <div class="setting-row">
+                <span>背景音乐</span>
+                <button class="chip" id="sound-btn" type="button">声音开</button>
+            </div>
+            <div class="setting-row">
+                <span>画质</span>
+                <div class="chips" data-group="quality">
+                    <button class="chip" type="button" data-q="high">高</button>
+                    <button class="chip" type="button" data-q="medium">中</button>
+                    <button class="chip" type="button" data-q="low">低</button>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span>雪量</span>
+                <div class="chips" data-group="snow">
+                    <button class="chip" type="button" data-snow="light">少</button>
+                    <button class="chip" type="button" data-snow="normal">中</button>
+                    <button class="chip" type="button" data-snow="heavy">多</button>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span>分享卡片</span>
+                <button class="chip" id="card-btn" type="button">生成</button>
+            </div>
+            <div class="setting-row">
+                <span>玩法说明</span>
+                <button class="chip" id="help-link" type="button">查看</button>
+            </div>
+            <p class="settings-note">画质切换会重新载入页面。</p>
+        </div>
+    </div>
+
+    <!-- 开箱：先拆礼物，再引导摄像头 -->
+    <div id="gift-intro" hidden>
+        <div class="onboarding-card intro-card">
+            <div class="intro-mark">✦</div>
+            <p class="onboarding-eyebrow">一份给你的圣诞礼物</p>
+            <h2>轻触，拆开这棵树</h2>
+            <button class="upload-btn onboarding-start" id="gift-open" type="button">拆开礼物</button>
+        </div>
+    </div>
+
     <!-- 微信内打开：摄像头经常调不起来，先引导去系统浏览器 -->
     <div id="wechat-tip" hidden>
         <div class="onboarding-card">
@@ -148,6 +216,21 @@
             <button class="gate-skip" id="cam-skip" type="button">先不用摄像头，随便看看</button>
         </div>
     </div>
+
+    <!-- 回忆相册：右侧抽屉 -->
+    <aside id="gallery" aria-hidden="true">
+        <div class="gallery-head">
+            <h3>回忆相册</h3>
+            <button class="gallery-close" id="gallery-close" type="button" aria-label="收起">×</button>
+        </div>
+        <div class="gallery-grid" id="gallery-grid"></div>
+        <p class="gallery-empty" id="gallery-empty">还没有照片，点下面「添加照片」或「拍照」试试。</p>
+        <div class="gallery-foot">
+            <label class="chip">添加照片<input type="file" id="file-input" multiple accept="image/*"></label>
+            <label class="chip">文件夹<input type="file" id="folder-input" webkitdirectory directory multiple></label>
+            <button class="chip" id="gallery-snap" type="button">拍照</button>
+        </div>
+    </aside>
 
     <div id="webcam-wrapper">
         <div class="webcam-frame">

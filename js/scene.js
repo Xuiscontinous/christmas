@@ -171,9 +171,9 @@ function setupPostProcessing() {
         new THREE.Vector2(window.innerWidth, window.innerHeight),
         1.5, 0.4, 0.85
     );
-    bloomPass.threshold = 0.5;
-    bloomPass.strength = 0.85;
-    bloomPass.radius = 0.6;
+    bloomPass.threshold = 0.72;
+    bloomPass.strength = 0.62;
+    bloomPass.radius = 0.45;
 
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));

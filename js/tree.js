@@ -16,6 +16,12 @@ let starHalo = null;   // 树顶的暖金光晕
 let foliage = null;    // 树身的针叶层（让树看起来更饱满）
 let garland = null;    // 沿树身螺旋缠绕的灯串
 let groundGlow = null; // 树下的一滩柔光
+let flash = 0;         // 庆祝闪光（第一次识别到手时绽放）
+
+/** 让整棵树「绽放」一下（第一次看到手时调用）。 */
+export function celebrate() {
+    flash = 1;
+}
 
 export function createTree() {
     const caneCurve = new THREE.CatmullRomCurve3([
@@ -39,19 +45,19 @@ export function createTree() {
             emissive: 0x6a4a08, emissiveIntensity: 0.7,
         }),
         green: new THREE.MeshStandardMaterial({
-            color: 0x1c7a3c,
+            color: 0x2f7a4b,
             metalness: 0.3, roughness: 0.6,
-            emissive: 0x0a3a1a, emissiveIntensity: 0.5,
+            emissive: 0x0a3a1a, emissiveIntensity: 0.4,
         }),
         red: new THREE.MeshPhysicalMaterial({
-            color: 0xff2a3a,
+            color: 0xd23b42,
             metalness: 0.4, roughness: 0.15, clearcoat: 1.0,
-            emissive: 0x8a1018, emissiveIntensity: 0.6,
+            emissive: 0x6a1016, emissiveIntensity: 0.45,
         }),
         blue: new THREE.MeshStandardMaterial({
-            color: 0x3d7bff,
+            color: 0x3f6fb0,
             metalness: 0.6, roughness: 0.2,
-            emissive: 0x101f66, emissiveIntensity: 0.5,
+            emissive: 0x101f66, emissiveIntensity: 0.4,
         }),
         cane: new THREE.MeshStandardMaterial({ map: createCaneTexture(), roughness: 0.4 }),
     };
@@ -134,18 +140,19 @@ function makeInstancedMesh(geometry, material, count) {
  */
 export function updateStar(dt = 0.016) {
     const t = clock.elapsedTime;
+    flash = Math.max(0, flash - dt * 1.3);
 
     if (star) {
         star.lookAt(camera.position);
-        // 轻微的明暗呼吸，让树顶不至于死板
-        star.material.emissiveIntensity = 1.0 + 0.35 * Math.sin(t * 1.6);
+        // 外观回退到 GitHub 版本：明亮的金色五角星 + 呼吸
+        star.material.emissiveIntensity = 1.0 + 0.35 * Math.sin(t * 1.6) + flash * 1.8;
     }
 
-    // 树顶光环：缓慢呼吸的暖金光晕，靠 Bloom 撑起整棵树的「贵气」
+    // 树顶光环：明亮的暖金光晕（GitHub 版本观感）
     if (starHalo) {
-        const s = 9.5 + 1.4 * Math.sin(t * 1.6);
+        const s = 9.5 + 1.4 * Math.sin(t * 1.6) + flash * 7;
         starHalo.scale.set(s, s, 1);
-        starHalo.material.opacity = 0.5 + 0.18 * Math.sin(t * 1.6);
+        starHalo.material.opacity = 0.5 + 0.18 * Math.sin(t * 1.6) + flash * 0.5;
     }
 
     // 针叶和灯串只在「聚成树」时登场；散开 / 聚焦时平滑淡出，
@@ -158,7 +165,7 @@ export function updateStar(dt = 0.016) {
         foliage.visible = foliage.material.opacity > 0.02;
     }
     if (garland) {
-        const twinkle = 0.82 + 0.18 * Math.sin(t * 4.0);
+        const twinkle = 0.82 + 0.18 * Math.sin(t * 4.0) + flash * 0.6;
         garland.material.opacity = THREE.MathUtils.lerp(garland.material.opacity, treeVisible ? twinkle : 0, k);
         garland.visible = garland.material.opacity > 0.02;
     }
@@ -431,7 +438,7 @@ function createGifts() {
         registerInstancedMesh(m);
     }
 
-    const palette = [0xd12b2b, 0x1f8a43, 0xffd966, 0x2b7fff, 0xf2e9dc, 0x2fa06b].map((c) => new THREE.Color(c));
+    const palette = [0xb23a3a, 0x2f7a4a, 0xe8c766, 0x3f6fb0, 0xe6dcc9, 0x3f8a6b].map((c) => new THREE.Color(c));
 
     for (let i = 0; i < count; i++) {
         const angle = (i / count) * Math.PI * 2 + Math.random() * 0.25;

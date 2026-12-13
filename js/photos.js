@@ -2,7 +2,7 @@
  * 照片：加载、做成金框拍立得、沿树身螺旋排布。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
+import { CONFIG, STATE } from './config.js';
 import { mainGroup } from './scene.js';
 import { Particle, particleSystem } from './particle.js';
 import { createPlaceholderTexture } from './utils.js';
@@ -64,13 +64,7 @@ function makePolaroidTexture(image, caption) {
     ctx.lineWidth = 2;
     ctx.strokeRect(PAD, PAD, photoW, photoH);
 
-    // 底部小字
-    ctx.fillStyle = '#4a4a4a';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '500 30px "KaiTi", "STKaiti", "Noto Serif SC", serif';
-    const captionY = PAD + photoH + (CARD_H - PAD - photoH) / 2;
-    ctx.fillText(caption || '我们的回忆', CARD_W / 2, captionY);
+    // 底部留白（宝丽来相纸风格），不再写任何文字
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -93,12 +87,21 @@ export function photoCount() {
  * 400 个 404，控制台和 Network 面板直接被刷满。现在改成读一个可选的
  * manifest.json：文件不存在就静默回退到示例图。
  */
+/** 根据文件名生成相纸小字：相机/微信那种杂乱文件名就用统一文案，正常名字才显示。 */
+function captionFromFilename(name) {
+    const base = String(name).replace(/\.[^.]+$/, '');
+    const generic =
+        /^(img|dsc|dscn|pxl|screenshot|wx|mmexport|mvimg|vid|photo|image|wechat)[-_ ]?\d/i.test(base) ||
+        /^[\d_\-\s]+$/.test(base);
+    return generic || !base ? '我们的回忆' : base;
+}
+
 export async function loadInitialPhotos() {
     const local = await readManifest();
 
     if (local.length) {
         await Promise.all(
-            local.map((name) => loadPhoto(`./images/${name}`, name.replace(/\.[^.]+$/, '')))
+            local.map((name) => loadPhoto(`./images/${name}`, captionFromFilename(name)))
         );
     } else {
         await Promise.all(CONFIG.preload.fallbackImages.map((url) => loadPhoto(url)));
@@ -168,13 +171,77 @@ export function addPhotoToScene(texture, caption) {
     mesh.scale.setScalar(0.72);
 
     photoMeshGroup.add(mesh);
-    particleSystem.push(new Particle(mesh, 'PHOTO'));
+    const particle = new Particle(mesh, 'PHOTO');
+    particle.revealDelay = photoCount() * 0.08; // 被唤醒时的错落感
+    particleSystem.push(particle);
+
+    // 记录到相册（缩略图用它）
+    photoItems.push({ mesh, canvas: polaroid.image });
 
     // 原始纹理已经画进相纸里了，可以释放
     texture.dispose();
 
     queueLayout();
+    window.dispatchEvent(new Event('tree:photos-changed'));
     return true;
+}
+
+/** 相册里所有照片（缩略图 + 对应的 3D mesh）。 */
+export const photoItems = [];
+export function getPhotoItems() {
+    return photoItems;
+}
+
+/** 删除一张照片：从树上、相册、粒子系统里一起移除，并重排剩余照片。 */
+export function removePhoto(mesh) {
+    if (!mesh) return;
+    const pi = particleSystem.findIndex((p) => p.mesh === mesh);
+    if (pi >= 0) particleSystem.splice(pi, 1);
+
+    if (mesh.parent) mesh.parent.remove(mesh);
+    if (mesh.material) {
+        if (mesh.material.map) mesh.material.map.dispose();
+        mesh.material.dispose();
+    }
+    if (mesh.geometry) mesh.geometry.dispose();
+
+    const gi = photoItems.findIndex((it) => it.mesh === mesh);
+    if (gi >= 0) photoItems.splice(gi, 1);
+
+    if (STATE.focusTarget === mesh) {
+        STATE.focusTarget = null;
+        if (STATE.mode === 'FOCUS') STATE.mode = 'TREE';
+    }
+
+    updatePhotoLayout();
+    window.dispatchEvent(new Event('tree:photos-changed'));
+}
+
+/** 从摄像头当前画面截一张（镜像，和预览一致）。没有摄像头返回 null。 */
+export function captureWebcamFrame() {
+    const v = document.getElementById('webcam');
+    if (!v || !v.srcObject || v.readyState < 2) return null;
+    const w = v.videoWidth || 640;
+    const h = v.videoHeight || 480;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1); // 镜像，和画面预览一致
+    try {
+        ctx.drawImage(v, 0, 0, w, h);
+    } catch {
+        return null;
+    }
+    return canvas;
+}
+
+/** 把一张 canvas（比如自拍）做成宝丽来挂上树。 */
+export function addCanvasPhoto(canvas, caption) {
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return addPhotoToScene(texture, caption);
 }
 
 /**
@@ -239,7 +306,7 @@ export function handleImageUpload(event) {
             url,
             (texture) => {
                 texture.colorSpace = THREE.SRGBColorSpace;
-                addPhotoToScene(texture, file.name.replace(/\.[^.]+$/, ''));
+                addPhotoToScene(texture, '我们的回忆');
                 URL.revokeObjectURL(url);
             },
             undefined,

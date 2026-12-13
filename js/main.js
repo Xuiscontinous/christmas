@@ -2,15 +2,17 @@
  * 入口：按顺序搭好场景，先跑起渲染循环，再去后台加载手势模型。
  */
 import { CONFIG, STATE, applyQuality } from './config.js';
-import { initScene, composer, controls, mainGroup, clock, startIntro, updateIntro } from './scene.js';
-import { createTree, createDust, updateStar } from './tree.js';
+import * as THREE from 'three';
+import { initScene, composer, controls, mainGroup, clock, startIntro, updateIntro, renderer, camera } from './scene.js';
+import { createTree, createDust, updateStar, celebrate } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
-import { initPhotos, loadInitialPhotos } from './photos.js';
+import { initPhotos, loadInitialPhotos, getPhotoItems } from './photos.js';
 import { updateParticles } from './particle.js';
 import { initGestures } from './gestures.js';
 import { initUI, hideLoader, setStatus } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 import { particleSystem } from './particle.js';
+import { updateBackdrop } from './backdrop.js';
 
 function boot() {
     const tier = applyQuality();
@@ -23,6 +25,7 @@ function boot() {
     initDemo(pickRandomPhoto);
 
     initScene();
+    setupPhotoClick();
     createTree();
     createDust();
     createSnow();
@@ -48,6 +51,20 @@ function boot() {
 
     loadInitialPhotos();
 
+    // 调试：?mode=focus 时，等照片加载完再挑一张聚焦
+    if (forcedMode === 'focus') {
+        const pick = setInterval(() => {
+            const p = pickRandomPhoto();
+            if (p) { STATE.focusTarget = p; clearInterval(pick); }
+        }, 300);
+    }
+
+    // 照片「被唤醒」：演示/直接进入/首次识别到手/跳过摄像头时开始逐张浮现
+    if (isDemoMode() || forcedMode || params.has('nointro')) STATE.revealPhotos = true;
+    window.addEventListener('tree:hand-first', () => { STATE.revealPhotos = true; });
+    window.addEventListener('tree:start-reveal', () => { STATE.revealPhotos = true; });
+    window.addEventListener('tree:celebrate', () => celebrate());
+
     if (isDemoMode()) return;
 
     // 摄像头由 UI 的「开启摄像头」按钮触发（先说明用途和隐私，再由用户点击授权）。
@@ -58,7 +75,7 @@ function boot() {
         gesturesStarted = true;
         setStatus('正在加载手势模型…');
         initGestures().then((ok) => {
-            if (ok) return;
+            if (ok) { STATE.revealPhotos = true; return; }
             gesturesStarted = false;
             window.dispatchEvent(new Event('tree:camera-failed'));
             console.info('[tree] 手势不可用，可用鼠标拖拽旋转、滚轮缩放，T / S 切换形态');
@@ -70,6 +87,42 @@ function boot() {
 function pickRandomPhoto() {
     const photos = particleSystem.filter((p) => p.type === 'PHOTO');
     return photos.length ? photos[Math.floor(Math.random() * photos.length)].mesh : null;
+}
+
+/** 点树上的照片 → 放大到眼前。 */
+function setupPhotoClick() {
+    const el = renderer.domElement;
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+    let downT = 0;
+
+    el.addEventListener('pointerdown', (e) => {
+        downX = e.clientX;
+        downY = e.clientY;
+        downT = performance.now();
+    });
+
+    el.addEventListener('pointerup', (e) => {
+        // 拖动旋转不算点击
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+        if (performance.now() - downT > 600) return;
+
+        const items = getPhotoItems();
+        if (!items.length) return;
+
+        const rect = el.getBoundingClientRect();
+        ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        ray.setFromCamera(ndc, camera);
+
+        const hit = ray.intersectObjects(items.map((it) => it.mesh), false)[0];
+        if (hit) {
+            STATE.mode = 'FOCUS';
+            STATE.focusTarget = hit.object;
+        }
+    });
 }
 
 function animate() {
@@ -85,9 +138,15 @@ function animate() {
     // 的朝向，被选中的照片在树旋转时会跟着飘而不是钉在镜头前。
     mainGroup.updateMatrixWorld(true);
 
+    // 推进照片唤醒进度
+    if (STATE.revealPhotos && STATE.photoReveal < 1) {
+        STATE.photoReveal = Math.min(1, STATE.photoReveal + dt / 1.4);
+    }
+
     updateParticles(dt, STATE.mode, STATE.focusTarget);
     updateSnow(dt);
     updateStar(dt);
+    updateBackdrop(dt);
 
     updateIntro(dt);
     controls.update();

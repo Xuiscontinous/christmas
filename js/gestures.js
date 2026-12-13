@@ -9,6 +9,63 @@ import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { CONFIG, STATE } from './config.js';
 import { particleSystem } from './particle.js';
 import { setStatus, setDebug } from './ui.js';
+import { playScatter } from './audio.js';
+
+let firstHandShown = false;
+const firstGesture = { fist: false, open: false, pinch: false };
+
+// 手势防抖：连续稳定若干帧才切换，避免手一抖状态乱跳
+let candidateMode = null;
+let candidateCount = 0;
+let lastSwitchAt = 0;
+const STABLE_FRAMES = 3;
+const SWITCH_COOLDOWN = 220; // ms
+
+// 捏合"不重复"：一轮内不重复同一张照片
+let photoQueue = [];
+
+function pickFocusedPhoto() {
+    const photos = particleSystem.filter((p) => p.type === 'PHOTO').map((p) => p.mesh);
+    if (!photos.length) return null;
+    photoQueue = photoQueue.filter((m) => photos.includes(m));
+    if (!photoQueue.length) {
+        photoQueue = photos.slice();
+        for (let i = photoQueue.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [photoQueue[i], photoQueue[j]] = [photoQueue[j], photoQueue[i]];
+        }
+    }
+    return photoQueue.shift() || null;
+}
+
+function applyMode(mode) {
+    if (mode === STATE.mode) return;
+
+    if (mode === 'SCATTER') {
+        playScatter();
+        STATE.focusTarget = null;
+        if (!firstGesture.open) {
+            firstGesture.open = true;
+            window.dispatchEvent(new CustomEvent('tree:gesture-first', { detail: 'open' }));
+        }
+    } else if (mode === 'FOCUS') {
+        const photo = pickFocusedPhoto();
+        if (!photo) return; // 没照片就不进聚焦，避免变成"空爆炸"
+        STATE.focusTarget = photo;
+        if (!firstGesture.pinch) {
+            firstGesture.pinch = true;
+            window.dispatchEvent(new CustomEvent('tree:gesture-first', { detail: 'pinch' }));
+        }
+    } else if (mode === 'TREE') {
+        STATE.focusTarget = null;
+        if (!firstGesture.fist) {
+            firstGesture.fist = true;
+            window.dispatchEvent(new CustomEvent('tree:gesture-first', { detail: 'fist' }));
+        }
+    }
+
+    STATE.mode = mode;
+}
 
 const WASM_PATH = './vendor/mediapipe/wasm';
 const MODEL_PATH = './models/hand_landmarker.task';
@@ -135,6 +192,12 @@ function processGestures(result) {
     STATE.hand.detected = true;
     document.body.classList.add('hand-detected');
 
+    // 第一次看到手：触发一次"看到你啦"的小仪式
+    if (!firstHandShown) {
+        firstHandShown = true;
+        window.dispatchEvent(new Event('tree:hand-first'));
+    }
+
     // 取负号做镜像：预览画面用 CSS scaleX(-1) 翻转过（照镜子的直觉），
     // 而 MediaPipe 给的是未翻转的原始坐标。不翻的话，用户看着预览里手往右移，
     // 树却往反方向转 —— 画面和操作对不上。
@@ -154,21 +217,30 @@ function processGestures(result) {
 
     const g = CONFIG.gestures;
 
-    // 先判握拳：否则大拇指贴近食指时会被误判成「捏合」
-    if (extensionRatio < g.fistExtensionRatio) {
-        STATE.mode = 'TREE';
-        STATE.focusTarget = null;
-    } else if (pinchRatio < g.pinchRatio) {
-        if (STATE.mode !== 'FOCUS') {
-            STATE.mode = 'FOCUS';
-            const photos = particleSystem.filter((p) => p.type === 'PHOTO');
-            STATE.focusTarget = photos.length
-                ? photos[Math.floor(Math.random() * photos.length)].mesh
-                : null;
+    // 判定当前想要的状态（先判握拳：否则拇指贴近食指会误判成捏合）
+    let desired = null;
+    if (extensionRatio < g.fistExtensionRatio) desired = 'TREE';
+    else if (pinchRatio < g.pinchRatio) desired = 'FOCUS';
+    else if (extensionRatio > g.openExtensionRatio) desired = 'SCATTER';
+
+    // 防抖：连续稳定 N 帧、且过了冷却时间，才真正切换
+    if (desired && desired !== STATE.mode) {
+        if (desired === candidateMode) candidateCount += 1;
+        else {
+            candidateMode = desired;
+            candidateCount = 1;
         }
-    } else if (extensionRatio > g.openExtensionRatio) {
-        STATE.mode = 'SCATTER';
-        STATE.focusTarget = null;
+
+        const now = performance.now();
+        if (candidateCount >= STABLE_FRAMES && now - lastSwitchAt > SWITCH_COOLDOWN) {
+            applyMode(desired);
+            lastSwitchAt = now;
+            candidateMode = null;
+            candidateCount = 0;
+        }
+    } else {
+        candidateMode = null;
+        candidateCount = 0;
     }
 
     setStatus(MODE_LABEL[STATE.mode] ?? STATE.mode);
