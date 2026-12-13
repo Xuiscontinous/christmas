@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>秦梦婷 · 圣诞快乐</title>
+    <meta name="description" content="这棵会发光的圣诞树，只为你一个人亮起。挥挥手，让它化作星云，再把照片一张张捧到眼前。">
+    <meta name="theme-color" content="#050d1a">
+
+    <!-- 分享到社交平台时的预览卡片 -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="秦梦婷 · 圣诞快乐">
+    <meta property="og:description" content="这棵会发光的圣诞树，只为你一个人亮起。挥挥手，让它化作星云，再把照片一张张捧到眼前。">
+    <meta property="og:image" content="assets/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+
+    <link rel="stylesheet" href="css/style.css">
+
+    <!-- 全部依赖改为本地自托管，弱网/离线也能打开 -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "./vendor/three/build/three.module.js",
+            "three/addons/": "./vendor/three/examples/jsm/",
+            "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
+        }
+    }
+    </script>
+</head>
+<body>
+
+    <div id="loader">
+        <div class="spinner"></div>
+        <div class="loader-text">正在点亮星星…</div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <div id="ui-layer">
+        <header class="hero">
+            <h1><span class="name">秦梦婷</span> 圣诞快乐</h1>
+            <p class="subtitle">这棵会发光的树，只为你一个人亮起</p>
+        </header>
+
+        <p class="hint-text">拖动旋转 · 滚轮缩放 · 按 H 隐藏界面 · T 聚成树 · S 散开</p>
+
+        <div class="dock">
+            <label class="dock-btn">
+                选照片
+                <input type="file" id="file-input" multiple accept="image/*">
+            </label>
+            <label class="dock-btn">
+                选文件夹
+                <input type="file" id="folder-input" webkitdirectory directory multiple>
+            </label>
+            <span class="dock-sep"></span>
+            <button class="dock-btn" id="letter-btn" type="button">拆开信</button>
+            <button class="dock-btn" id="save-btn" type="button">保存画面</button>
+            <button class="dock-btn" id="help-btn" type="button">玩法说明</button>
+            <button class="dock-btn" id="sound-btn" type="button">声音开</button>
+        </div>
+    </div>
+
+    <!-- 拆信：一封写给她的信 -->
+    <div id="letter" hidden>
+        <div class="letter-card">
+            <button class="letter-close" id="letter-close" type="button" aria-label="收起">×</button>
+            <div class="letter-mark">✦ ✦ ✦</div>
+            <p class="letter-eyebrow">A small wish for 秦梦婷</p>
+            <h2>致 秦梦婷</h2>
+            <div class="letter-divider"></div>
+            <div class="letter-body">
+                <p class="letter-greeting">圣诞快乐！</p>
+                <p>愿你所求皆有回应，所行皆是坦途。</p>
+                <p>愿快乐常伴左右，平安顺遂。</p>
+                <p>天冷记得添衣，好好照顾自己。</p>
+            </div>
+            <p class="letter-sign">愿你一切都好<br><span>2026 · 圣诞夜</span></p>
+            <button class="upload-btn onboarding-start" id="letter-ok" type="button">收好这封信</button>
+        </div>
+    </div>
+
+    <!-- 首次进入的引导：不讲清楚要做什么手势，用户开了摄像头也只会发愣 -->
+    <div id="onboarding" hidden>
+        <div class="onboarding-card">
+            <p class="onboarding-eyebrow">致 秦梦婷</p>
+            <h2>这棵树，为你一个人亮起</h2>
+            <ul class="gesture-list">
+                <li>
+                    <span class="gesture-emoji">✊</span>
+                    <strong>握紧拳头</strong>
+                    <span>满天的星光，会重新聚成一棵圣诞树</span>
+                </li>
+                <li>
+                    <span class="gesture-emoji">🖐️</span>
+                    <strong>张开手掌</strong>
+                    <span>它化作一片星云奔你而来，手往哪摆，世界就往哪转</span>
+                </li>
+                <li>
+                    <span class="gesture-emoji">🤏</span>
+                    <strong>捏合手指</strong>
+                    <span>随手一捏，就有一张照片被捧到你眼前</span>
+                </li>
+            </ul>
+            <p class="onboarding-note">
+                没有摄像头也不打紧：拖动旋转、滚轮缩放，按 <kbd>T</kbd> / <kbd>S</kbd> 一样能切换形态。
+            </p>
+            <button class="upload-btn onboarding-start" id="onboarding-close" type="button">点亮它</button>
+        </div>
+    </div>
+
+    <!-- 微信内打开：摄像头经常调不起来，先引导去系统浏览器 -->
+    <div id="wechat-tip" hidden>
+        <div class="onboarding-card">
+            <p class="onboarding-eyebrow">建议用浏览器打开</p>
+            <h2>微信里可能看不到手势</h2>
+            <p class="gate-text">请点右上角 <b>···</b> → 选择「在浏览器打开」，才能用手势点亮这棵树。</p>
+            <button class="upload-btn onboarding-start" id="wechat-continue" type="button">我已在浏览器打开</button>
+        </div>
+    </div>
+
+    <!-- 摄像头授权引导：先讲清用途和隐私，再由用户点击授权 -->
+    <div id="start-gate" hidden>
+        <div class="onboarding-card">
+            <p class="onboarding-eyebrow">需要你的摄像头</p>
+            <h2>用手势点亮这棵树</h2>
+            <ul class="gesture-list">
+                <li>
+                    <span class="gesture-emoji">✊</span>
+                    <strong>握紧拳头</strong>
+                    <span>星光重新聚成一棵圣诞树</span>
+                </li>
+                <li>
+                    <span class="gesture-emoji">🖐️</span>
+                    <strong>张开手掌</strong>
+                    <span>它化作星云奔你而来</span>
+                </li>
+                <li>
+                    <span class="gesture-emoji">🤏</span>
+                    <strong>捏合手指</strong>
+                    <span>捧一张照片到你眼前</span>
+                </li>
+            </ul>
+            <p class="onboarding-note" id="cam-msg">摄像头只用来识别手势，画面只在你手机本地处理，不会上传。</p>
+            <button class="upload-btn onboarding-start" id="cam-start" type="button">开启摄像头，点亮它</button>
+            <button class="gate-skip" id="cam-skip" type="button">先不用摄像头，随便看看</button>
+        </div>
+    </div>
+
+    <div id="webcam-wrapper">
+        <div class="webcam-frame">
+            <video id="webcam" autoplay playsinline muted></video>
+            <div class="webcam-ring"></div>
+            <div id="debug-info">—</div>
+        </div>
+        <div id="status-info">正在点亮…</div>
+    </div>
+
+    <script type="module" src="js/main.js"></script>
+</body>
+</html>
