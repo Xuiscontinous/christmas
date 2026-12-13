@@ -74,13 +74,16 @@ export function initScene() {
     scene.background = new THREE.Color(CONFIG.colors.bg);
     scene.fog = new THREE.FogExp2(CONFIG.colors.fog, 0.015);
 
-    camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const vw = (container && container.clientWidth) || window.innerWidth;
+    const vh = (container && container.clientHeight) || window.innerHeight;
+
+    camera = new THREE.PerspectiveCamera(42, vw / vh, 0.1, 1000);
     // 一开始站远一点，由 startIntro() 缓缓推近，形成开场运镜
     camera.position.set(0, 6, 74);
 
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio));
+    renderer.setSize(vw, vh, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.5;
     container.appendChild(renderer.domElement);
@@ -96,8 +99,14 @@ export function initScene() {
     setupLights();
     setupControls();
     setupPostProcessing();
+    onResize();
 
     window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+    // 移动端首帧拿到的尺寸可能不准，稍后再校正两次
+    setTimeout(onResize, 200);
+    setTimeout(onResize, 700);
 }
 
 function setupBackdrop() {
@@ -181,9 +190,12 @@ function setupPostProcessing() {
 }
 
 function onResize() {
-    camera.aspect = window.innerWidth / window.innerHeight;
+    const container = document.getElementById('canvas-container');
+    const vw = (container && container.clientWidth) || window.innerWidth;
+    const vh = (container && container.clientHeight) || window.innerHeight;
+    camera.aspect = vw / vh;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    composer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(vw, vh, false);
+    composer.setSize(vw, vh);
     layoutBackdrop();
 }

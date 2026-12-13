@@ -8,8 +8,9 @@ import { composer, renderer, camera } from './scene.js';
 
 export async function saveCard() {
     const gl = renderer.domElement;
-    const cssW = window.innerWidth;
-    const cssH = window.innerHeight;
+    const container = document.getElementById('canvas-container');
+    const cssW = (container && container.clientWidth) || window.innerWidth;
+    const cssH = (container && container.clientHeight) || window.innerHeight;
 
     // 1) 用更高分辨率渲染一帧，用于导出
     const oldPR = renderer.getPixelRatio();

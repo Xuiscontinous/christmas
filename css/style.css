@@ -1328,3 +1328,20 @@ body.dim-scene #canvas-container {
     from { opacity: 0; transform: translateY(10px) scale(0.97); }
     to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* 画布铺满容器 + 禁掉移动端横向溢出（修"树偏右/被裁"） */
+html,
+body {
+    width: 100%;
+    overflow-x: hidden;
+}
+
+#canvas-container {
+    overflow: hidden;
+}
+
+#canvas-container canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+}
