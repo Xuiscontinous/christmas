@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>秦梦婷 · 圣诞快乐</title>
     <meta name="description" content="这棵会发光的圣诞树，只为你一个人亮起。挥挥手，让它化作星云，再把照片一张张捧到眼前。">
     <meta name="theme-color" content="#050d1a">
@@ -30,6 +30,7 @@
     </script>
 </head>
 <body>
+    <audio id="carol" loop preload="none" src="assets/night.m4a"></audio>
 
     <div id="loader">
         <div class="spinner"></div>
@@ -37,50 +38,65 @@
     </div>
 
     <div id="canvas-container"></div>
+    <canvas id="skyFX"></canvas>
+    <button id="skip-film" class="chip">跳过开场 ›</button>
+    <div id="wish" hidden></div>
     <div id="vignette"></div>
 
     <div id="ui-layer">
         <header class="hero">
-            <h1><span class="name">秦梦婷</span> 圣诞快乐</h1>
+            <div class="noel">Merry Christmas</div>
+            <h1><span class="name">秦梦婷</span> <span>圣诞快乐</span></h1>
             <p class="subtitle">这个冬天，想送你一棵会发光的树</p>
         </header>
 
-        <div class="dock">
-            <button class="dock-btn" id="gallery-btn" type="button">相册</button>
-            <button class="dock-btn" id="snap-btn" type="button">拍照</button>
-            <span class="dock-sep"></span>
-            <button class="dock-btn" id="letter-btn" type="button">拆开信</button>
-            <button class="dock-btn" id="settings-btn" type="button">设置</button>
+        <div class="dock" role="group" aria-label="圣诞树操作">
+            <button class="dock-btn" id="gallery-btn" type="button"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="4" y="6" width="21" height="24" rx="2" transform="rotate(-10 4 6)" fill="#163452"/><rect x="8" y="6" width="22" height="24" rx="2" fill="#f8e2ad"/><path fill="#183653" stroke="none" d="M10 8h18v16H10z"/><path d="m11 21 5-6 4 4 3-3 4 5"/><circle cx="23" cy="12" r="1.3" fill="currentColor"/></svg><span>相册</span></button>
+            <button class="dock-btn" id="snap-btn" type="button"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M5 9h5l2-4h10l2 4h5q3 0 3 3v13q0 3-3 3H5q-3 0-3-3V12q0-3 3-3Z" fill="#254461"/><circle cx="17" cy="18" r="7"/><path d="M13 18q0-4 4-4"/><path d="M26 13h2" stroke="#ff9487" stroke-width="2.5"/></svg><span>拍照</span></button>
+            
+            <button class="dock-btn" id="letter-btn" type="button"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M3 11 17 3l14 8v17H3Z" fill="#9f2930"/><path d="M7 14V7h20v7l-10 8z" fill="#fff0c9"/><path d="M3 11l14 10 14-10M3 28l10-10m8 0 10 10" /><circle cx="17" cy="20" r="4" fill="#d49541"/><path d="M17 18v4m-2-2h4" stroke="#fff2bf"/></svg><span>拆开信</span></button>
+            <button class="dock-btn" id="settings-btn" type="button"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M14 3h6l1 4 3 1 4-1 3 5-3 3v4l3 3-3 5-4-1-3 1-1 4h-6l-1-4-3-1-4 1-3-5 3-3v-4l-3-3 3-5 4 1 3-1Z" fill="#234059"/><circle cx="17" cy="17" r="6"/><path d="M17 13v8m-4-4h8" stroke-width="1.3"/></svg><span>设置</span></button>
         </div>
 
         <!-- 手势教练：识别到就逐项打勾 -->
         <div id="gesture-coach" hidden>
             <p class="coach-title">伸出手，试试看</p>
-            <div class="coach-row" data-g="fist"><b>✊</b>握拳<span class="tick"></span></div>
-            <div class="coach-row" data-g="open"><b>🖐️</b>张开<span class="tick"></span></div>
-            <div class="coach-row" data-g="pinch"><b>🤏</b>捏合<span class="tick"></span></div>
+            <div class="coach-row" data-g="fist"><b>✊</b>握拳聚合<span class="tick"></span></div>
+            <div class="coach-row" data-g="open"><b>🖐️</b>张掌散开<span class="tick"></span></div>
+            <div class="coach-row" data-g="pinch"><b>🤏</b>捏合看照<span class="tick"></span></div>
+            <div class="coach-row" data-g="rotate"><b>👋</b>移手旋转<span class="tick"></span></div>
+            <div class="coach-row" data-g="fire"><b>👍</b>点赞烟花<span class="tick"></span></div>
+            <div class="coach-row" data-g="heart"><b>🫶</b>双手比心<span class="tick"></span></div>
             <p class="coach-foot" id="coach-foot"></p>
         </div>
 
-        <div id="toast" hidden>看到你啦 ✧</div>
+
     </div>
 
     <!-- 拍照取景器 -->
     <div id="viewfinder" hidden>
+        <div class="vf-title"><em>Merry Christmas</em><span>✧　留住这一刻　✧</span></div>
         <div class="vf-frame">
             <video id="viewfinder-video" autoplay playsinline muted></video>
         </div>
+        <div class="vf-timer"><span>✦</span><div id="countdown" role="timer" aria-live="polite"></div><span>✦</span></div>
     </div>
 
     <!-- 拍照倒计时 / 闪光 / 删除撤销 -->
-    <div id="countdown" hidden></div>
+
     <div id="flash" hidden></div>
-    <div id="undo" hidden><span id="undo-text">已删除一张</span><button id="undo-btn" type="button">撤销</button></div>
+    <div id="toast" role="status" hidden></div>
+    <div id="undo" hidden>
+        <img id="undo-img" alt="">
+        <span id="undo-text" role="status"></span>
+        <button id="undo-btn" type="button">撤销</button>
+        <div class="undo-time"></div>
+    </div>
 
     <!-- 拆信后的收尾：带走一张卡片 -->
     <div id="end-prompt" hidden>
-        <span>这棵树，留一张带走？</span>
-        <button id="end-card-btn" type="button">带走这张卡片</button>
+        <span>留住这一刻</span>
+        <button id="end-card-btn" type="button">生成卡片</button>
         <button id="end-close-btn" type="button" aria-label="关闭">×</button>
     </div>
 
@@ -98,6 +114,7 @@
 
     <!-- 拆信：一封写给她的信 -->
     <div id="letter" hidden>
+        <button id="seal" aria-label="点击火漆拆信"><span>秦梦婷 亲启</span><i>✧</i><small>轻触火漆，拆开这封信</small></button>
         <div class="letter-card">
             <button class="letter-close" id="letter-close" type="button" aria-label="收起">×</button>
             <div class="letter-mark">✦ ✦ ✦</div>
@@ -118,29 +135,11 @@
     <!-- 首次进入的引导：不讲清楚要做什么手势，用户开了摄像头也只会发愣 -->
     <div id="onboarding" hidden>
         <div class="onboarding-card">
-            <p class="onboarding-eyebrow">致 秦梦婷</p>
-            <h2>这棵树，为你一个人亮起</h2>
-            <ul class="gesture-list">
-                <li>
-                    <span class="gesture-emoji">✊</span>
-                    <strong>握紧拳头</strong>
-                    <span>满天的星光，会重新聚成一棵圣诞树</span>
-                </li>
-                <li>
-                    <span class="gesture-emoji">🖐️</span>
-                    <strong>张开手掌</strong>
-                    <span>它化作一片星云奔你而来，手往哪摆，世界就往哪转</span>
-                </li>
-                <li>
-                    <span class="gesture-emoji">🤏</span>
-                    <strong>捏合手指</strong>
-                    <span>随手一捏，就有一张照片被捧到你眼前</span>
-                </li>
-            </ul>
-            <p class="onboarding-note">
-                没有摄像头也不打紧：拖动旋转、滚轮缩放，按 <kbd>T</kbd> / <kbd>S</kbd> 一样能切换形态。
-            </p>
-            <button class="upload-btn onboarding-start" id="onboarding-close" type="button">点亮它</button>
+            <div class="fir-crown"><img src="assets/garland.jpg" alt=""><i></i></div>
+<h2 id="guide-heading">圣诞树游玩手册</h2>
+<nav class="chapters" aria-label="选择玩法章节"><button aria-controls="guide-page-0" type="button"><small>01</small>初次见面</button><button aria-controls="guide-page-1" type="button"><small>02</small>镜头手势</button><button aria-controls="guide-page-2" type="button"><small>03</small>拍立得</button><button aria-controls="guide-page-3" type="button"><small>04</small>隐藏彩蛋</button><button aria-controls="guide-page-4" type="button"><small>05</small>拆信分享</button><button aria-controls="guide-page-5" type="button"><small>06</small>音乐设置</button></nav>
+<div class="reading" tabindex="0" aria-label="玩法正文"><section id="guide-page-0" hidden><h3>先让星光散开，再把它收回来</h3><dl><div><dt>拆开礼物</dt><dd>点红礼盒或「拆开礼物」，看雪夜里的树慢慢亮起。想直接玩就点右上角「跳过开场」。</dd></div><div><dt>双击聚散</dt><dd>在树身上快速点两下，星光会散开。再点两下，圣诞树就回来了。不用开摄像头也能玩。</dd></div><div><dt>转一转</dt><dd>用一根手指拖动看树的另一面。两指分开拉近，捏拢拉远。电脑上用鼠标拖动、滚轮缩放。</dd></div><div><dt>键盘捷径</dt><dd>按 T 聚成树，按 S 散开。按 H 隐藏或找回操作栏，按 D 查看手势数据。</dd></div><div><dt>再看指南</dt><dd>点底部「设置」，找到「玩法说明」再点「查看」。每一页都可以直接选。</dd></div></dl></section><section id="guide-page-1" hidden><h3>伸出手，试试这六个动作</h3><dl><div><dt>开启镜头</dt><dd>点金色手掌，选择「开启摄像头」并允许访问。让手腕和指尖都入镜，每个动作稍停片刻。</dd></div><div><dt>✊ 握拳</dt><dd>握紧拳头，散开的粒子重新聚成树。</dd></div><div><dt>🖐️ 张掌</dt><dd>张开五指，让星光向四周散开。</dd></div><div><dt>🤏 捏合</dt><dd>拇指和食指尖轻触，其他手指伸开，随机看一张照片。张掌再捏，可以换一张。</dd></div><div><dt>👋 移动</dt><dd>手掌往左或右移来旋转，移回画面中央，树会停止跟随手掌转动。</dd></div><div><dt>👍 点赞</dt><dd>其余四指握拢，拇指朝上，放一场金色烟花。放下手，隔几秒可以再来。</dd></div><div><dt>🫶 比心</dt><dd>双手食指尖在上、拇指尖在下，分别相接，星光就会变成跳动的爱心。</dd></div><div><dt>收起手</dt><dd>手离开镜头约两秒，手势带来的变化会慢慢恢复。拖动圆框可贴边，点一下缩小，再点还原。缩小后镜头仍开着，关闭网页可结束使用。</dd></div></dl></section><section id="guide-page-2" hidden><h3>翻到背面，看看藏着的留言</h3><dl><div><dt>看照片</dt><dd>点树上的相纸，或打开「相册」选一张。轻点相纸翻看背面，再点翻回正面。点空白处或 × 收起。</dd></div><div><dt>翻页放大</dt><dd>左右滑动或点左右箭头翻页。双指分开放大，拖动查看细节，轻点复位。电脑上也能用滚轮缩放。</dd></div><div><dt>慢慢看</dt><dd>点「自动播放」，约每四秒换一张。点「暂停」或翻面即可停下。点 ☆ 收藏，照片会优先挂到树的正面。</dd></div><div><dt>添新照片</dt><dd>在「相册」点「添加照片」可多选，电脑上还可以选文件夹。开启摄像头后点「拍照」，倒数三秒，照片就挂上树了。</dd></div><div><dt>写寄语</dt><dd>点缩略图的「寄语」，填写日期、正面短句和背面留言，点「保存」。点缩略图右上角 × 可删除，误删后有 6 秒可点「撤销」，连续删除可一起恢复。</dd></div><div><dt>留在这里</dt><dd>最多放 120 张，含四张圣诞卡。自己添加的照片和修改只保存在当前浏览器里，换设备不会同步，清除网站数据会丢失本地修改。</dd></div></dl></section><section id="guide-page-3" hidden><h3>从树顶一直找到树下</h3><dl><div><dt>一场流星雨</dt><dd>先双击回到树形，轻点树顶的金色星星，抬头看天空。</dd></div><div><dt>拆礼物</dt><dd>点树下带蝴蝶结的礼盒，等盖子弹起来。可能是一句祝福，也可能是一张相册里的照片。</dd></div><div><dt>星光签名</dt><dd>在树身中央避开照片，手指别挪动，快速连点五下。中途星光会散开，继续点完，看看拼出了谁的名字。</dd></div><div><dt>跳动的心</dt><dd>按住树身三秒不松手，也不要拖动。爱心出现后，双击画面就能回到树形。</dd></div><div><dt>烟花在哪</dt><dd>对镜头竖起拇指就能看到。不开镜头也有办法，试试把信读完，再点「收好这封信」。</dd></div></dl></section><section id="guide-page-4" hidden><h3>一封信和一张可以带走的卡片</h3><dl><div><dt>拆开信封</dt><dd>点底部「拆开信」，再点信封中央的金色火漆。信纸会慢慢展开，配乐也会轻下来。</dd></div><div><dt>读信</dt><dd>文字会逐行出现。轻点信纸可以一次读完，内容没显示全时向上滑动。</dd></div><div><dt>收好祝福</dt><dd>点「收好这封信」，看看信纸化成星光后的祝福和烟花。只想暂时收起，可以点右上角 ×。</dd></div><div><dt>做张卡片</dt><dd>调整好树的角度，或先打开喜欢的照片。到「设置」里点「分享卡片」旁的「生成」。读完信也可以直接点「生成卡片」。</dd></div><div><dt>保存图片</dt><dd>预览后，手机长按图片保存，电脑点「下载」。发给朋友的是静态图片，想让对方也能玩，请分享网页链接。</dd></div></dl></section><section id="guide-page-5" hidden><h3>给这场雪换一首配乐</h3><dl><div><dt>听一听</dt><dd>第一次轻点页面后，钢琴版《平安夜》会渐渐响起。点「设置」里的「声音开」可静音，再点「声音关」恢复。音量滑块同时控制配乐和音效。</dd></div><div><dt>换一首歌</dt><dd>点「选音乐」，从设备中选一首本地音频，比如 MP3。加载后会循环播放。要换歌，再选一次即可。</dd></div><div><dt>恢复默认</dt><dd>点「恢复默认」切回钢琴版《平安夜》。选择的音乐和音量、开关只在当前浏览器记住，不会改动其他人的音乐。</dd></div><div><dt>听不到？</dt><dd>先看声音是否开启，滑块和设备音量是否调高。若选曲失败，换一个浏览器能播放的本地音频文件再试。</dd></div><div><dt>画质和雪</dt><dd>「雪量」可选少、中、多。画质建议用「自动」，它会随流畅度调整。卡顿时可选「低」，切换画质会刷新页面。</dd></div></dl></section></div>
+<footer><button id="guide-prev">上一页</button><button class="upload-btn onboarding-start" id="onboarding-close" type="button">去玩吧</button><button id="guide-next">下一页</button></footer>
         </div>
     </div>
 
@@ -150,12 +149,15 @@
             <button class="letter-close" id="settings-close" type="button" aria-label="关闭">×</button>
             <h2>设置</h2>
             <div class="setting-row">
-                <span>背景音乐</span>
+                <span>背景音乐<small id="song-name">平安夜 · 轻钢琴</small></span>
                 <button class="chip" id="sound-btn" type="button">声音开</button>
             </div>
             <div class="setting-row">
-                <span>画质</span>
-                <div class="chips" data-group="quality">
+                <span>音量</span><input id="volume" type="range" aria-label="音量" min="0" max="100">
+            </div>
+            <div class="setting-row"><label class="chip">选音乐<input id="music" hidden type="file" accept="audio/*"></label><button class="chip" id="reset-song">恢复默认</button></div>
+            <div class="setting-row"><span>画质</span>
+                <div class="chips" data-group="quality"><button class="chip" data-q="auto">自动</button>
                     <button class="chip" type="button" data-q="high">高</button>
                     <button class="chip" type="button" data-q="medium">中</button>
                     <button class="chip" type="button" data-q="low">低</button>
@@ -177,16 +179,16 @@
                 <span>玩法说明</span>
                 <button class="chip" id="help-link" type="button">查看</button>
             </div>
-            <p class="settings-note">画质切换会重新载入页面。</p>
+            <p class="settings-note"><span id="fps">测量帧率中…</span> · 切换画质会刷新页面</p>
         </div>
     </div>
 
     <!-- 开箱：先拆礼物，再引导摄像头 -->
     <div id="gift-intro" hidden>
         <div class="onboarding-card intro-card">
-            <div class="intro-mark">✦</div>
-            <p class="onboarding-eyebrow">一份给你的圣诞礼物</p>
-            <h2>轻触，拆开这棵树</h2>
+            <div class="gift-picture"><img src="assets/eve.jpg" alt="Merry Christmas，雪夜里的圣诞礼盒"><i></i><i></i><i></i></div>
+            <p class="onboarding-eyebrow">致 秦梦婷</p>
+            <h2>一份给你的圣诞礼物</h2>
             <button class="upload-btn onboarding-start" id="gift-open" type="button">拆开礼物</button>
         </div>
     </div>
@@ -204,28 +206,19 @@
     <!-- 摄像头授权引导：先讲清用途和隐私，再由用户点击授权 -->
     <div id="start-gate" hidden>
         <div class="onboarding-card">
-            <p class="onboarding-eyebrow">需要你的摄像头</p>
+            <div class="fir-crown"><img src="assets/garland.jpg" alt=""><i></i></div><p class="onboarding-eyebrow">手势指南</p>
             <h2>用手势点亮这棵树</h2>
             <ul class="gesture-list">
-                <li>
-                    <span class="gesture-emoji">✊</span>
-                    <strong>握紧拳头</strong>
-                    <span>星光重新聚成一棵圣诞树</span>
-                </li>
-                <li>
-                    <span class="gesture-emoji">🖐️</span>
-                    <strong>张开手掌</strong>
-                    <span>它化作星云奔你而来</span>
-                </li>
-                <li>
-                    <span class="gesture-emoji">🤏</span>
-                    <strong>捏合手指</strong>
-                    <span>捧一张照片到你眼前</span>
-                </li>
+                <li><span class="gesture-emoji">✊</span><strong>握紧拳头</strong><span>让星光重新聚成圣诞树</span></li>
+                <li><span class="gesture-emoji">🖐️</span><strong>张开手掌</strong><span>让粒子向四周散开</span></li>
+                <li><span class="gesture-emoji">🤏</span><strong>捏合手指</strong><span>拇指和食指捏在一起，拉近照片</span></li>
+                <li><span class="gesture-emoji">👋</span><strong>左右移动</strong><span>左右移手旋转，回到中央停下</span></li>
+                <li><span class="gesture-emoji">👍</span><strong>竖起拇指</strong><span>四指握拢，拇指朝上放烟花</span></li>
+                <li><span class="gesture-emoji">🫶</span><strong>双手比心</strong><span>食指尖在上、拇指尖在下，分别相接</span></li>
             </ul>
-            <p class="onboarding-note" id="cam-msg">摄像头只用来识别手势，画面只在你手机本地处理，不会上传。</p>
+            <p class="onboarding-note" id="cam-msg" role="alert" hidden></p>
             <button class="upload-btn onboarding-start" id="cam-start" type="button">开启摄像头，点亮它</button>
-            <button class="gate-skip" id="cam-skip" type="button">先不用摄像头，随便看看</button>
+            <button class="gate-skip" id="cam-skip" type="button">先跳过，双击也能切换聚散</button>
         </div>
     </div>
 
@@ -246,6 +239,8 @@
 
     <div id="webcam-wrapper">
         <div class="webcam-frame">
+            <svg class="palm" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 34V17a3.5 3.5 0 0 1 7 0v13-20a3.5 3.5 0 0 1 7 0v19-16a3.5 3.5 0 0 1 7 0v18-11a3.5 3.5 0 0 1 7 0v17c0 23-24 26-32 10L8 33c-2-5 3-7 6-4l6 7"/><path d="M52 4q0 7 6 7-6 0-6 7 0-7-6-7 6 0 6-7M11 9v8m-4-4h8"/></svg>
             <video id="webcam" autoplay playsinline muted></video>
             <div class="webcam-ring"></div>
             <div id="debug-info">—</div>
@@ -254,5 +249,14 @@
     </div>
 
     <script type="module" src="js/main.js"></script>
+<dialog id="annotation"><form method="dialog">
+    <h3>写下这段回忆</h3>
+    <label>日期<input name="day" type="date"></label>
+    <label>寄语<input name="note" maxlength="36" placeholder="想对你说的话"></label>
+    <label>照片背面的留言<textarea name="back" maxlength="160" rows="4" placeholder="写给她的悄悄话"></textarea></label>
+    <button class="chip" value="save">保存</button> <button class="chip" value="cancel">取消</button>
+</form></dialog>
 </body>
 </html>
+
+

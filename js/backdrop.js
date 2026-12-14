@@ -1,396 +1,78 @@
-/**
- * 背景：极光 + 雪山 + 松林 + 雪原。
- *
- * 目标效果（参考视频里的 "Aurora Noel"）是那种手绘/插画感的北欧夜景。
- * 做法是把整张夜景画到一张 2D canvas 上，再贴到一块「挂在相机上」的巨大平面上：
- *   - 挂在相机下 → 无论怎么转视角，背景始终固定在屏幕后面，像一张贴片；
- *   - 放在相机前方很远处（背对树）→ 树和粒子始终画在它上面，不会被挡。
- * 这样既不用改渲染器的透明/后期管线，也不会被雾吃掉（材质 fog=false）。
- */
+import {STATE} from './config.js';
 import * as THREE from 'three';
-
-const BACKDROP_DIST = 600;
-const W = 1600;
-const H = 900;
-
-let mesh = null;
-let cam = null;
-let auroraMesh = null;
-let auroraMat = null;
-let auroraBaseW = 0;
-let bdTime = 0;
-
-export function createBackdrop(camera) {
-    cam = camera;
-
-    const texture = new THREE.CanvasTexture(paintBackdrop());
-    texture.colorSpace = THREE.SRGBColorSpace;
-
-    const material = new THREE.MeshBasicMaterial({
-        map: texture,
-        depthTest: false,
-        depthWrite: false,
-        fog: false,
-        toneMapped: false,
-    });
-
-    mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
-    mesh.position.set(0, 0, -BACKDROP_DIST);
-    mesh.renderOrder = -1000;
-    mesh.frustumCulled = false;
-
-    camera.add(mesh);
-    // 外观回退到 GitHub 那版：只保留静态极光背景，不再叠加会飘、会溢光的动态层
-    // createAuroraOverlay(camera);
-    layoutBackdrop();
-    return mesh;
+let panel,cam,last=0;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+export function createBackdrop(camera){
+ cam=camera;
+ const material=new THREE.ShaderMaterial({
+ uniforms:{film:{value:1},sky:{value:null},time:{value:0}},
+ depthWrite:false,depthTest:false,
+ vertexShader:'varying vec2 coord; void main(){coord=uv; gl_Position=vec4(position.xy,1.,1.);}',
+ fragmentShader:`uniform float film; uniform sampler2D sky; uniform float time; varying vec2 coord;
+ void main(){
+ vec2 p=coord;
+ float m=smoothstep(.48,.68,p.y)*smoothstep(0.,.12,1.-p.y);
+ p.y+=m*(.018*sin(p.x*7.+time*.21)+.009*sin(p.x*14.-time*.32));
+ p.x+=.014*m*sin(time*.15+p.y*5.)*sin(p.x*3.14159);
+ vec3 col=texture2D(sky,p).rgb;
+ float arc=.74+.06*sin(p.x*6.+time*.24)+.05*cos(p.x*9.-time*.19);
+ float glow=exp(-abs(p.y-arc)*16.)*m;
+ col+=vec3(.055,.24,.17)*glow*(.61+.21*cos(p.x*80.+time)+.18*sin(p.x*129.+time*.7));
+ col+=vec3(.15,.065,.25)*m*exp(-abs(p.y-arc-.13)*14.);
+ gl_FragColor=vec4(col*film*vec3(.65,.69,.76)*(1.+m*(.14*sin(time*.48+p.x*9.)+.065*cos(time*.31-p.x*16.))),1.);
+ }`
+ });
+ panel=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
+ panel.frustumCulled=false;panel.renderOrder=-1000;camera.add(panel);layoutBackdrop();
 }
-
-/** 会缓慢飘动的极光层（叠在静态背景前面，单独做动画）。 */
-function createAuroraOverlay(camera) {
-    const texture = new THREE.CanvasTexture(paintAuroraOnly());
-    texture.colorSpace = THREE.SRGBColorSpace;
-
-    auroraMat = new THREE.MeshBasicMaterial({
-        map: texture,
-        transparent: true,
-        opacity: 0.4,
-        blending: THREE.AdditiveBlending,
-        depthTest: false,
-        depthWrite: false,
-        fog: false,
-        toneMapped: false,
-    });
-
-    auroraMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), auroraMat);
-    auroraMesh.position.set(0, 0, -BACKDROP_DIST + 8);
-    auroraMesh.renderOrder = -999;
-    auroraMesh.frustumCulled = false;
-    camera.add(auroraMesh);
+export function updateBackdrop(dt){if(panel)panel.material.uniforms.film.value=.17+.83*THREE.MathUtils.smoothstep(STATE.cine??9,3.3,7.3);if(panel&&!reduced.matches)panel.material.uniforms.time.value+=dt}
+export function layoutBackdrop(){
+ if(!panel||Math.abs(cam.aspect-last)<.02)return;
+ last=cam.aspect;
+ const u=panel.material.uniforms.sky;
+ u.value?.dispose();u.value=new THREE.CanvasTexture(paint(last));u.value.colorSpace=THREE.SRGBColorSpace;
 }
-
-/** 每帧让极光轻轻横向飘动 + 呼吸。 */
-export function updateBackdrop(dt) {
-    if (!auroraMesh || !auroraMat) return;
-    bdTime += dt;
-    auroraMesh.position.x = Math.sin(bdTime * 0.12) * auroraBaseW * 0.05;
-    auroraMat.opacity = 0.2 + 0.09 * (0.5 + 0.5 * Math.sin(bdTime * 0.5));
+function paint(aspect){
+ const canvas=document.createElement('canvas'),H=canvas.height=1080,W=canvas.width=Math.min(3072,Math.round(1080*aspect));
+ const c=canvas.getContext('2d'),r=mulberry32(1225);
+ function grad(y,h,colors){let g=c.createLinearGradient(0,y,0,y+h);colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g}
+ function glow(x,y,w,h,color){c.save();c.translate(x,y);c.scale(w,h);let g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,color);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()}
+ c.fillStyle=grad(0,800,['#071535','#132b57','#193960','#42648b','#ffc799']);c.fillRect(0,0,W,H);
+ c.globalCompositeOperation='lighter';
+ for(let i=0;i<3;i++){
+ const tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;let b=tmp.getContext('2d');
+ for(let x=0;x<W;x++){
+ let u=x/W,t=u*6.28, y=i===0?240+120*Math.sin(t*1.12+.4)+28*Math.sin(t*2.9):i===1?250-130*Math.cos(t*.97-.7)+38*Math.sin(2*t+.8):350+65*Math.sin(t*1.6-1);
+ let l=190+90*Math.sin(t*2.2+i)+70*r(),a=(.46+.36*Math.cos(t+i*.55)+.12*Math.sin(22*t)+r()*.23)*(i===2?.48:.74);
+ let rgb=i===2?'146,98,255':i?'44,242,157':'62,178,254';
+ let g=b.createLinearGradient(0,y-l,0,y+55);
+ for(let [s,k] of [[0,0],[.48,.15],[.76,.48],[.82,.75],[1,0]])g.addColorStop(s,'rgba('+rgb+','+Math.max(0,k*a)+')');
+ b.fillStyle=g;b.fillRect(x,y-l,1,l+56)}
+ for(let [blur,alpha] of [[30,.66],[5,.52],[0,.31]]){c.filter='blur('+blur+'px)';c.globalAlpha=alpha;c.drawImage(tmp,0,0)}
+ c.filter='none';c.globalAlpha=1}
+ for(let i=0;i<W*.43;i++){let x=r()*W,y=r()*625,s=.3+r()**5*2;c.fillStyle='rgba(215,235,255,'+(.2+r()*.7)+')';c.beginPath();c.arc(x,y,s,0,7);c.fill();if(s>1.95)glow(x,y,12,12,'#90bfff80')}
+ c.globalCompositeOperation='source-over';
+ glow(.82*W,173,126,126,'#b4e5ff66');
+ c.fillStyle='#ffefd1';c.beginPath();c.arc(.82*W,173,25,1.12,4.12);c.bezierCurveTo(.82*W-14,173,.82*W-9,188,.82*W+11,196);c.fill();
+ for(let k=0;k<3;k++){
+ let y=585+k*65; c.beginPath();c.moveTo(0,820);
+ for(let x=0;x<=W+3;x+=3){let t=x/125+k*3;c.lineTo(x,y-52*Math.cos(x/W*6.28)+38*Math.sin(t)+18*Math.cos(3*t)+9*Math.sin(6*t)+5*r())}
+ c.lineTo(W,820);c.fillStyle=grad(y-108,195,[['#93b8db','#436397'],['#416c99','#253f6c'],['#224671','#182e53']][k]);c.fill();
+ glow(W*.5,y+45,W*.72,110,'#8ec9eb88')}
+ function pine(x,y,h,tone){
+ c.save();c.translate(x,y-h);c.scale(h,h);
+ for(let j=0;j<11;j++){let v=j/13,w=(.02+v*.23)*(.69+.37*r());
+ for(let side of [-1,1]){c.fillStyle=tone;c.beginPath();c.moveTo(0,v-.07);for(let a=1;a<=7;a++)c.lineTo(side*w*a/7,v+a*.017+r()*.038);c.lineTo(0,v+.24);c.fill();
+ c.fillStyle='rgba(166,207,238,.34)';c.beginPath();c.moveTo(0,v-.03);c.lineTo(side*w,v+.13);c.lineTo(side*w*.5,v+.096);c.fill()}}
+ c.restore()}
+ for(let k=0;k<3;k++)for(let x=-10;x<W+30;x+=4+r()*22)pine(x,759+k*19+12*Math.sin(x*.02),(24+r()*58+k*13)*(1+.31*Math.sin(.022*x)),['#34537a','#193552','#0d223d'][k]);
+ c.fillStyle=grad(786,294,['#739dc0','#365d89','#1d365c','#0c1e3b']);c.beginPath();c.moveTo(0,H);for(let x=0;x<=W+5;x+=5)c.lineTo(x,782+10*Math.sin(x*.008)+6*Math.sin(x*.019));c.lineTo(W,H);c.fill();
+ for(let i=0;i<80;i++)glow(r()*W,802+r()*240,30+r()*290,3+r()*15,'#afd9ff20');
+ for(let side of [0,1])for(let j=0;j<8;j++){let x=side*W+(side?-1:1)*r()*W*.15;pine(x,785+r()*28,50+r()*128,'#0b213a')}
+ for(let edge of [0,W])glow(edge,830,W*.17,29,"#afd5f884");glow(W*.5,870,Math.min(W*.61,540),116,'#fec17ba9');
+ for(let i=0;i<1800;i++){let x=r()*W,y=795+r()*285;c.fillStyle='rgba(255,240,209,'+r()*.45+')';c.fillRect(x,y,r()*3,1)}
+ return canvas;
 }
-
-/** 只画极光（透明背景），给会动的叠加层用。 */
-function paintAuroraOnly() {
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
-
-    drawAuroraRibbon(ctx, { baseY: H * 0.33, amp: 64, freq: 1.05, phase: 0.4, len: H * 0.18, hue: 150, alpha: 0.5, rayFreq: 9 });
-    drawAuroraRibbon(ctx, { baseY: H * 0.27, amp: 92, freq: 0.75, phase: 2.1, len: H * 0.15, hue: 174, alpha: 0.4, rayFreq: 7 });
-    drawAuroraRibbon(ctx, { baseY: H * 0.42, amp: 46, freq: 1.5, phase: 1.0, len: H * 0.10, hue: 284, alpha: 0.16, rayFreq: 12 });
-    drawAuroraEdge(ctx, { baseY: H * 0.30, amp: 70, freq: 0.9, phase: 0.9, hue: 150 });
-    drawAuroraRays(ctx, H * 0.30, H * 0.20);
-
-    return canvas;
-}
-
-/** 相机 fov / 宽高比变化时，把背景平面重新撑满整个视锥。 */
-export function layoutBackdrop() {
-    if (!mesh || !cam) return;
-    const vFov = THREE.MathUtils.degToRad(cam.fov);
-    const h = 2 * BACKDROP_DIST * Math.tan(vFov / 2);
-    const w = h * cam.aspect;
-    mesh.scale.set(w, h, 1);
-    mesh.position.z = -BACKDROP_DIST;
-
-    auroraBaseW = w * 1.34;
-    if (auroraMesh) {
-        auroraMesh.scale.set(auroraBaseW, h * 1.16, 1);
-        auroraMesh.position.set(0, 0, -BACKDROP_DIST + 8);
-    }
-}
-
-/* ============================ 绘制 ============================ */
-
-function paintBackdrop() {
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
-    const rng = mulberry32(20261225);
-
-    const horizon = H * 0.64;
-
-    paintSky(ctx, horizon);
-    paintStars(ctx, horizon, rng);
-    paintMoon(ctx, rng);
-    paintAurora(ctx);
-    paintMountains(ctx, horizon, rng);
-    paintPines(ctx, horizon + 8, rng);
-    paintGround(ctx, horizon);
-    paintVignette(ctx);
-
-    return canvas;
-}
-
-function paintSky(ctx, horizon) {
-    const g = ctx.createLinearGradient(0, 0, 0, horizon + 60);
-    g.addColorStop(0, '#03101f');
-    g.addColorStop(0.4, '#062338');
-    g.addColorStop(0.72, '#0b3a4c');
-    g.addColorStop(1, '#0f4457');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-}
-
-function paintStars(ctx, horizon, rng) {
-    for (let i = 0; i < 260; i++) {
-        const x = rng() * W;
-        const y = rng() * horizon * 0.95;
-        const r = rng() * 1.4 + 0.3;
-        const a = 0.25 + rng() * 0.6;
-        ctx.beginPath();
-        ctx.fillStyle = `rgba(220, 240, 255, ${a})`;
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    // 几颗比较亮的星带一点光晕
-    for (let i = 0; i < 12; i++) {
-        const x = rng() * W;
-        const y = rng() * horizon * 0.8;
-        const r = 2 + rng() * 2;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r * 5);
-        g.addColorStop(0, 'rgba(235, 248, 255, 0.9)');
-        g.addColorStop(1, 'rgba(235, 248, 255, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(x, y, r * 5, 0, Math.PI * 2);
-        ctx.fill();
-    }
-}
-
-function paintMoon(ctx, rng) {
-    const cx = W * 0.8;
-    const cy = H * 0.16;
-    const r = 34;
-
-    // 光晕
-    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 4.5);
-    glow.addColorStop(0, 'rgba(200, 230, 255, 0.55)');
-    glow.addColorStop(0.4, 'rgba(150, 200, 240, 0.18)');
-    glow.addColorStop(1, 'rgba(150, 200, 240, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 4.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 月牙：先画满月，再用天空色遮掉一块
-    ctx.fillStyle = 'rgba(240, 248, 255, 0.95)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.beginPath();
-    ctx.arc(cx + r * 0.5, cy - r * 0.28, r * 0.92, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-}
-
-function paintAurora(ctx) {
-    // 先在一张离屏画布上画密集的竖向光带，再整体糊一次，比逐笔模糊快得多
-    const off = document.createElement('canvas');
-    off.width = W;
-    off.height = H;
-    const o = off.getContext('2d');
-    o.globalCompositeOperation = 'lighter';
-
-    drawAuroraRibbon(o, { baseY: H * 0.33, amp: 64, freq: 1.05, phase: 0.4, len: H * 0.18, hue: 150, alpha: 0.55, rayFreq: 9 });
-    drawAuroraRibbon(o, { baseY: H * 0.27, amp: 92, freq: 0.75, phase: 2.1, len: H * 0.15, hue: 174, alpha: 0.45, rayFreq: 7 });
-    drawAuroraRibbon(o, { baseY: H * 0.42, amp: 46, freq: 1.5, phase: 1.0, len: H * 0.10, hue: 284, alpha: 0.18, rayFreq: 12 });
-
-    ctx.save();
-    ctx.filter = 'blur(16px)';
-    ctx.globalAlpha = 0.95;
-    ctx.drawImage(off, 0, 0);
-    ctx.restore();
-
-    // 再叠一层轻模糊，保留一点光带纹理
-    ctx.save();
-    ctx.filter = 'blur(5px)';
-    ctx.globalAlpha = 0.55;
-    ctx.drawImage(off, 0, 0);
-    ctx.restore();
-
-    // 极光亮边 + 竖向光线
-    drawAuroraEdge(ctx, { baseY: H * 0.30, amp: 70, freq: 0.9, phase: 0.9, hue: 150 });
-    drawAuroraRays(ctx, H * 0.30, H * 0.20);
-}
-
-function drawAuroraRibbon(ctx, { baseY, amp, freq, phase, len, hue, alpha, rayFreq }) {
-    const step = 3;
-    for (let x = 0; x <= W; x += step) {
-        const t = x / W;
-        const wave =
-            Math.sin(t * Math.PI * 2 * freq + phase) * amp +
-            Math.sin(t * Math.PI * 2 * freq * 0.5 + phase * 1.7) * amp * 0.4;
-        const yc = baseY + wave;
-
-        // 竖向明暗，模拟极光一丝一丝的光帘
-        const ray = 0.35 + 0.65 * Math.abs(Math.sin(t * Math.PI * 2 * rayFreq + phase * 3.0));
-        const L = len * (0.6 + 0.8 * Math.abs(Math.sin(t * Math.PI * 2 * rayFreq * 0.5 + phase)));
-        const a = alpha * (0.4 + 0.6 * ray);
-
-        const g = ctx.createLinearGradient(0, yc - L, 0, yc + L);
-        g.addColorStop(0, `hsla(${hue}, 100%, 78%, 0)`);
-        g.addColorStop(0.45, `hsla(${hue}, 100%, 62%, ${a})`);
-        g.addColorStop(0.55, `hsla(${hue + 15}, 100%, 58%, ${a})`);
-        g.addColorStop(1, `hsla(${hue + 25}, 100%, 80%, 0)`);
-        ctx.fillStyle = g;
-        ctx.fillRect(x, yc - L, step + 1, L * 2);
-    }
-}
-
-/** 极光最亮的那条前沿，画成一条会发光、微微起伏的线。 */
-function drawAuroraEdge(ctx, { baseY, amp, freq, phase, hue }) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.filter = 'blur(6px)';
-    ctx.strokeStyle = `hsla(${hue}, 100%, 74%, 0.55)`;
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    for (let x = 0; x <= W; x += 6) {
-        const t = x / W;
-        const y = baseY + Math.sin(t * Math.PI * 2 * freq + phase) * amp;
-        if (x === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    ctx.restore();
-}
-
-/** 几束从极光带向下洒的竖向光线。 */
-function drawAuroraRays(ctx, baseY, span) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.filter = 'blur(10px)';
-    for (let i = 0; i < 22; i++) {
-        const x = (i / 22) * W + Math.sin(i * 12.9) * 30;
-        const h = span * (0.6 + Math.abs(Math.sin(i * 5.3)) * 0.9);
-        const g = ctx.createLinearGradient(0, baseY - h * 0.3, 0, baseY + h);
-        g.addColorStop(0, 'rgba(120, 255, 200, 0.16)');
-        g.addColorStop(1, 'rgba(120, 255, 200, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(x, baseY - h * 0.3, 10, h);
-    }
-    ctx.restore();
-}
-
-function paintMountains(ctx, horizon, rng) {
-    // 远山：偏蓝灰，带雪顶
-    ridge(ctx, horizon + 6, H * 0.30, '#14313f', rng, true, 150);
-    // 近山：更深，雪顶更明显
-    ridge(ctx, horizon + 40, H * 0.24, '#0c2130', rng, true, 120);
-}
-
-function ridge(ctx, baseY, maxH, color, rng, snow, stepBase) {
-    const peaks = [];
-    let x = -40;
-    ctx.beginPath();
-    ctx.moveTo(-40, baseY);
-
-    while (x < W + 40) {
-        const peakX = x + stepBase * (0.5 + rng() * 0.6);
-        const peakY = baseY - maxH * (0.5 + rng() * 0.5);
-        const valleyX = peakX + stepBase * (0.5 + rng() * 0.5);
-        const valleyY = baseY - maxH * (0.08 + rng() * 0.22);
-
-        ctx.lineTo(peakX, peakY);
-        ctx.lineTo(valleyX, valleyY);
-        peaks.push({ x: peakX, y: peakY });
-        x = valleyX;
-    }
-
-    ctx.lineTo(W + 40, baseY);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-
-    if (snow) {
-        peaks.forEach((p) => {
-            const capW = 46 + rng() * 26;
-            const capH = 30 + rng() * 20;
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(p.x - capW, p.y + capH);
-            // 锯齿状雪线
-            for (let i = 0; i <= 4; i++) {
-                const sx = p.x - capW + (capW * 2 * i) / 4;
-                const sy = p.y + capH + (i % 2 === 0 ? 8 : -6);
-                ctx.lineTo(sx, sy);
-            }
-            ctx.lineTo(p.x + capW, p.y + capH);
-            ctx.closePath();
-            ctx.fillStyle = 'rgba(226, 240, 250, 0.9)';
-            ctx.fill();
-        });
-    }
-}
-
-function paintPines(ctx, baseY, rng) {
-    for (let x = -20; x < W + 20; x += 24 + rng() * 10) {
-        const h = 46 + rng() * 80;
-        const w = 16 + rng() * 12;
-        ctx.beginPath();
-        ctx.moveTo(x, baseY);
-        ctx.lineTo(x + w / 2, baseY - h);
-        ctx.lineTo(x + w, baseY);
-        ctx.closePath();
-        ctx.fillStyle = '#081a16';
-        ctx.fill();
-
-        // 雪尖
-        ctx.beginPath();
-        ctx.moveTo(x + w / 2, baseY - h);
-        ctx.lineTo(x + w / 2 - w * 0.16, baseY - h + w * 0.4);
-        ctx.lineTo(x + w / 2 + w * 0.16, baseY - h + w * 0.4);
-        ctx.closePath();
-        ctx.fillStyle = 'rgba(210, 232, 245, 0.75)';
-        ctx.fill();
-    }
-}
-
-function paintGround(ctx, horizon) {
-    const g = ctx.createLinearGradient(0, horizon + 20, 0, H);
-    g.addColorStop(0, '#124553');
-    g.addColorStop(0.35, '#0b2b39');
-    g.addColorStop(1, '#050f18');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, horizon + 20, W, H - horizon - 20);
-
-    // 地平线上极光的倒映：一条横向柔光
-    const glow = ctx.createLinearGradient(0, horizon + 20, 0, horizon + 150);
-    glow.addColorStop(0, 'rgba(70, 220, 170, 0.35)');
-    glow.addColorStop(1, 'rgba(70, 220, 170, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, horizon + 20, W, 160);
-
-    // 雪原上的一点点高光
-    const sheen = ctx.createRadialGradient(W * 0.5, horizon + 120, 20, W * 0.5, horizon + 120, W * 0.5);
-    sheen.addColorStop(0, 'rgba(150, 210, 220, 0.18)');
-    sheen.addColorStop(1, 'rgba(150, 210, 220, 0)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(0, horizon + 20, W, H - horizon - 20);
-}
-
-function paintVignette(ctx) {
-    const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.85);
-    g.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    g.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-}
-
-/** 固定种子的伪随机，保证每次刷新是同一片山。 */
 function mulberry32(a) {
     return function () {
         a |= 0;

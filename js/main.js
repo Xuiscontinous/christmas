@@ -4,14 +4,16 @@
 import { CONFIG, STATE, applyQuality } from './config.js';
 import * as THREE from 'three';
 import { initScene, composer, controls, mainGroup, clock, startIntro, updateIntro, renderer, camera } from './scene.js';
-import { createTree, createDust, updateStar, celebrate } from './tree.js';
+import { createTree, updateStar, celebrate } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
 import { initPhotos, loadInitialPhotos, getPhotoItems } from './photos.js';
 import { updateParticles } from './particle.js';
-import { initGestures } from './gestures.js';
+import { initTouch, syncFocus } from './touch.js';
+import { playScatter, playGather } from './audio.js';
 import { initUI, hideLoader, setStatus } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 import { particleSystem } from './particle.js';
+import { initMagic, frameMagic } from './magic.js';
 import { updateBackdrop } from './backdrop.js';
 
 function boot() {
@@ -25,11 +27,13 @@ function boot() {
     initDemo(pickRandomPhoto);
 
     initScene();
-    setupPhotoClick();
+    initTouch();
     createTree();
-    createDust();
+
     createSnow();
     initPhotos();
+    document.getElementById('webcam').addEventListener('playing',()=>document.body.classList.add('camera-on'));
+    initMagic();
     initUI();
 
     // 调试 / 截图用：?mode=scatter 直接进入爆炸态，?mode=focus 拉近一张照片
@@ -47,7 +51,7 @@ function boot() {
     // 旧版本要 await 完 MediaPipe 才调 animate()，模型下载失败就是一片永久黑屏。
     animate();
     hideLoader();
-    startIntro();
+    if(STATE.cine===undefined)startIntro();
 
     loadInitialPhotos();
 
@@ -56,7 +60,7 @@ function boot() {
         const pick = setInterval(() => {
             const p = pickRandomPhoto();
             if (p) { STATE.focusTarget = p; clearInterval(pick); }
-        }, 300);
+        }, 300); setTimeout(()=>clearInterval(pick),15000);
     }
 
     // 照片「被唤醒」：演示/直接进入/首次识别到手/跳过摄像头时开始逐张浮现
@@ -74,7 +78,7 @@ function boot() {
         if (gesturesStarted) return;
         gesturesStarted = true;
         setStatus('正在加载手势模型…');
-        initGestures().then((ok) => {
+        import('./gestures.js').then(m=>m.initGestures()).catch(e=>{console.warn(e);return false}).then((ok) => {
             if (ok) { STATE.revealPhotos = true; return; }
             gesturesStarted = false;
             window.dispatchEvent(new Event('tree:camera-failed'));
@@ -90,47 +94,48 @@ function pickRandomPhoto() {
 }
 
 /** 点树上的照片 → 放大到眼前。 */
-function setupPhotoClick() {
-    const el = renderer.domElement;
-    const ray = new THREE.Raycaster();
-    const ndc = new THREE.Vector2();
-    let downX = 0;
-    let downY = 0;
-    let downT = 0;
-
-    el.addEventListener('pointerdown', (e) => {
-        downX = e.clientX;
-        downY = e.clientY;
-        downT = performance.now();
-    });
-
-    el.addEventListener('pointerup', (e) => {
-        // 拖动旋转不算点击
-        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
-        if (performance.now() - downT > 600) return;
-
-        const items = getPhotoItems();
-        if (!items.length) return;
-
-        const rect = el.getBoundingClientRect();
-        ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        ray.setFromCamera(ndc, camera);
-
-        const hit = ray.intersectObjects(items.map((it) => it.mesh), false)[0];
-        if (hit) {
-            STATE.mode = 'FOCUS';
-            STATE.focusTarget = hit.object;
-        }
-    });
+const mobile=matchMedia('(pointer:coarse)').matches;
+const adaptive=!['high','medium','low'].includes(new URLSearchParams(location.search).get('quality'));
+let frames=0, since=performance.now(), good=0, level=3, raf, previous;
+function sample(now){
+    frames++;
+    if(now-since<2400)return;
+    const fps=frames*1000/(now-since);
+    since=now; frames=0;
+    STATE.fps=Math.round(fps);
+    document.getElementById('fps').textContent=STATE.fps+' FPS';
+    const target=mobile?30:60;
+    const next=fps<target*.91 ? Math.max(0,level-1) :
+        fps>target*.97 && ++good>=3 ? Math.min(3,level+1):level;
+    if(fps<=target*.97)good=0;
+    if(!adaptive||next===level)return;
+    good=0; level=next;
+    STATE.density=[.4,.6,.8,1][level];
+    const ratio=Math.min(devicePixelRatio,CONFIG.render.pixelRatio)*[.62,.74,.87,1][level];
+    renderer.setPixelRatio(ratio);
+    composer.setPixelRatio(ratio);
 }
-
+document.addEventListener('visibilitychange',()=>{
+    cancelAnimationFrame(raf);
+    if(!document.hidden){since=performance.now();frames=good=0;clock.getDelta();animate()}
+});
 function animate() {
-    requestAnimationFrame(animate);
+    if(document.hidden)return;
+    raf=requestAnimationFrame(animate);
+    sample(performance.now());
+    if(previous!==STATE.mode){
+        if(previous && STATE.mode==='SCATTER') playScatter();
+        if(previous && STATE.mode==='TREE') playGather();
+        previous=STATE.mode;
+        document.body.dataset.mode=previous;
+    }
+    syncFocus();
 
-    const dt = Math.min(clock.getDelta(), 0.1); // 切回标签页时 dt 会很大，钳一下防止粒子瞬移
+    let dt = Math.min(clock.getDelta(), 0.1); // 切回标签页时 dt 会很大，钳一下防止粒子瞬移
 
+    frameMagic(dt);
     updateDemo(dt, pickRandomPhoto);
+
     updateRotation(dt);
 
     // 必须在 updateParticles 之前刷新：FOCUS 模式要把世界坐标换算回 mainGroup
@@ -155,13 +160,13 @@ function animate() {
 
 /** 手势散开时由手的位置驱动旋转，否则缓慢自转。 */
 function updateRotation(dt) {
-    if (STATE.mode === 'SCATTER' && STATE.hand.detected) {
-        const targetY = STATE.hand.x * Math.PI * 0.9;
-        const targetX = STATE.hand.y * Math.PI * 0.25;
+    if (STATE.mode !== 'FOCUS' && STATE.mode !== 'HEART' && STATE.hand.detected && !STATE.userControllingCamera) {
+        const targetY = STATE.rotation.y + STATE.hand.x * .65;
+        const targetX = STATE.mode==='TREE'?0:STATE.hand.y*Math.PI*.2;
         STATE.rotation.y += (targetY - STATE.rotation.y) * 3.0 * dt;
         STATE.rotation.x += (targetX - STATE.rotation.x) * 3.0 * dt;
     } else if (!STATE.userControllingCamera) {
-        const spin = STATE.mode === 'TREE' ? 0.3 : 0.1;
+        const spin = STATE.mode === 'TREE' ? 0.15 : 0.1;
         STATE.rotation.y += spin * dt;
         if (STATE.mode === 'TREE') {
             STATE.rotation.x += (0 - STATE.rotation.x) * 2.0 * dt;

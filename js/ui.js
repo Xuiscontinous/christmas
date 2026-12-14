@@ -1,11 +1,14 @@
+import {decorate,tick} from './finder.js';
 /**
  * 界面：加载遮罩、上传按钮、首次引导、保存图片、快捷键、状态条。
  */
 import { STATE } from './config.js';
-import { handleImageUpload, addCanvasPhoto, captureWebcamFrame, getPhotoItems, removePhoto } from './photos.js';
+import {startFilm,fireworks,dissolve,message} from './magic.js';
+import {duck} from './audio.js';
+import { favorite, annotate, restore, handleImageUpload, addCanvasPhoto, captureWebcamFrame, getPhotoItems, removePhoto } from './photos.js';
 import { saveCard } from './capture.js';
 import { isDemoMode } from './demo.js';
-import { startAudio, toggleSound, playChime, playPop, playShutter } from './audio.js';
+import { initSound, startAudio, toggleSound, playChime, playPop, playShutter } from './audio.js';
 import { setSnowDensity } from './snow.js';
 
 const SEEN_KEY = 'grand-luxury-tree:onboarded';
@@ -33,8 +36,36 @@ export function initUI() {
 
     document.getElementById('file-input').addEventListener('change', handleImageUpload);
     document.getElementById('folder-input').addEventListener('change', handleImageUpload);
+    const tabs=[...onboardingEl.querySelectorAll('.chapters button')];
+    const pages=[...onboardingEl.querySelectorAll('.reading section')];
+    const reader=onboardingEl.querySelector('.reading');
+    const prev=document.getElementById('guide-prev'),next=document.getElementById('guide-next');
+    const more=document.createElement('button');
+    more.className='guide-more';more.textContent='向下看 ↓';more.hidden=true;
+    reader.after(more);
+    const checkMore=()=>more.hidden=reader.scrollTop+reader.clientHeight>=reader.scrollHeight-6;
+    more.onclick=()=>reader.scrollBy({top:reader.clientHeight*.76,behavior:'smooth'});
+    reader.addEventListener('scroll',checkMore);
+    new ResizeObserver(checkMore).observe(reader);
+    let chapter=0;
+    function showChapter(index){
+        chapter=index;
+        tabs.forEach((tab,i)=>{
+            tab.setAttribute('aria-pressed',String(i===index));
+            pages[i].hidden=i!==index;
+        });
+        reader.scrollTop=0;requestAnimationFrame(checkMore);
+        prev.disabled=index===0;
+        next.textContent=index===pages.length-1?'回首页':'下一页';
+        pages[index].animate([{opacity:.3,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:200});
+    }
+    tabs.forEach((tab,i)=>tab.onclick=()=>showChapter(i));
+    prev.onclick=()=>showChapter(Math.max(0,chapter-1));
+    next.onclick=()=>showChapter((chapter+1)%pages.length);
+    showChapter(0);
     document.getElementById('help-link').addEventListener('click', () => {
         if (settingsEl) settingsEl.hidden = true;
+        updateDim();
         toggleOnboarding(true);
     });
     document.getElementById('onboarding-close').addEventListener('click', () => {
@@ -44,9 +75,16 @@ export function initUI() {
 
     document.getElementById('letter-btn').addEventListener('click', () => toggleLetter(true));
     document.getElementById('letter-close').addEventListener('click', () => toggleLetter(false));
-    document.getElementById('letter-ok').addEventListener('click', () => toggleLetter(false));
+    document.getElementById('letter-ok').onclick=()=>toggleLetter(false,true);
+    document.getElementById('seal').onclick=()=>{
+        letterEl.classList.add('opened');playChime();
+    };
+    letterEl.querySelector('.letter-card').onclick=()=>letterEl.classList.add('read');
+    letterEl.onclick=e=>{if(e.target===letterEl)toggleLetter(false)};
 
     const soundBtn = document.getElementById('sound-btn');
+    window.addEventListener('tree:storage-error',()=>showToast('浏览器存储不可用，修改可能无法保存'));
+    initSound(soundBtn);
     soundBtn.addEventListener('click', () => {
         startAudio();
         soundBtn.textContent = toggleSound() ? '声音开' : '声音关';
@@ -56,9 +94,19 @@ export function initUI() {
 
     // 回忆相册（右侧抽屉）+ 拍照挂树
     const galleryEl = document.getElementById('gallery');
+    document.querySelector('.dock').addEventListener('click',e=>{
+        const button=e.target.closest('.dock-btn');
+        if(!button)return;
+        document.getElementById('end-prompt').hidden=true;
+        if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+            button.querySelector('svg').animate([{transform:'scale(.84)'},{transform:'translateY(-3px) scale(1.12)'},{transform:'none'}],{duration:360});
+    });
     const setGallery = (open) => {
         if (!galleryEl) return;
         galleryEl.classList.toggle('open', open);
+        const undo=document.getElementById('undo');
+        if(open)galleryEl.querySelector('.gallery-foot').before(undo);
+        else document.body.append(undo);
         galleryEl.setAttribute('aria-hidden', open ? 'false' : 'true');
         updateDim();
     };
@@ -68,7 +116,7 @@ export function initUI() {
     document.addEventListener('pointerdown', (e) => {
         if (!galleryEl || !galleryEl.classList.contains('open')) return;
         const t = e.target;
-        if (t && t.closest && (galleryEl.contains(t) || t.closest('#gallery-btn'))) return;
+        if (t && t.closest && (galleryEl.contains(t) || t.closest('#gallery-btn, #annotation, #undo'))) return;
         setGallery(false);
     });
     document.getElementById('gallery-snap').addEventListener('click', onSnap);
@@ -87,6 +135,7 @@ export function initUI() {
 
     // 画质切换（重新载入页面）
     document.querySelectorAll('.chips[data-group="quality"] .chip').forEach((chip) => {
+        chip.classList.toggle('active',chip.dataset.q===(new URLSearchParams(location.search).get('quality')||'auto'));
         chip.addEventListener('click', () => {
             const u = new URL(location.href);
             u.searchParams.set('quality', chip.dataset.q);
@@ -118,11 +167,12 @@ export function initUI() {
         showGiftIntro();
     });
     const giftOpen = document.getElementById('gift-open');
+    document.querySelector('.gift-picture').onclick=()=>giftOpen.click();
     if (giftOpen) giftOpen.addEventListener('click', () => {
         const gi = document.getElementById('gift-intro');
         if (gi) gi.hidden = true;
         startAudio();
-        showStartGate();
+        startFilm();
     });
     document.getElementById('cam-start').addEventListener('click', () => {
         if (startGateEl) startGateEl.hidden = true;
@@ -133,15 +183,13 @@ export function initUI() {
     document.getElementById('cam-skip').addEventListener('click', () => {
         if (startGateEl) startGateEl.hidden = true;
         hideCoach();
-        const w = document.getElementById('webcam-wrapper');
-        if (w) w.style.display = 'none';
-        setStatus('未开启摄像头 · 拖动旋转、滚轮缩放，T / S 切换形态');
+        setStatus('点击开启手势');
         window.dispatchEvent(new Event('tree:start-reveal'));
     });
     window.addEventListener('tree:camera-failed', () => {
         hideCoach();
         window.dispatchEvent(new Event('tree:start-reveal'));
-        showStartGate('没拿到摄像头权限。点一下浏览器地址栏的锁形图标，把「摄像头」设为允许，再点重试。');
+        showStartGate('手势暂不可用。请检查摄像头授权及浏览器支持，或跳过后双击切换形态。');
     });
 
     // 拆信后的收尾：带走一张卡片
@@ -176,7 +224,13 @@ export function initUI() {
 
     const params = new URLSearchParams(location.search);
     const skipGate = isDemoMode() || params.has('mode') || params.has('nointro');
-    if (!skipGate) maybeShowGate();
+    const preview = document.getElementById('webcam-wrapper');
+    preview.addEventListener('click',()=>{
+        if(!document.body.classList.contains('camera-on') && document.getElementById('gift-intro').hidden) showStartGate();
+    });
+    setStatus('点击开启手势');
+    if (params.has('help')) toggleOnboarding(true);
+    else if (!skipGate) maybeShowGate();
 
     // 调试/分享用：?letter=1 直接展开信；?settings=1 直接打开设置；?gallery=1 直接打开相册
     if (params.has('letter')) toggleLetter(true);
@@ -193,18 +247,6 @@ function isWeChat() {
 async function maybeShowGate() {
     if (isWeChat()) {
         if (wechatTipEl) wechatTipEl.hidden = false;
-        return;
-    }
-    // 之前已经授权过就直接开，不再打扰
-    let granted = false;
-    try {
-        const status = await navigator.permissions.query({ name: 'camera' });
-        granted = status.state === 'granted';
-    } catch {
-        granted = false;
-    }
-    if (granted) {
-        window.dispatchEvent(new Event('tree:request-gestures'));
         return;
     }
     showGiftIntro();
@@ -237,12 +279,13 @@ function showEndPrompt() {
 function showStartGate(errorMsg) {
     if (!startGateEl) return;
     const msg = document.getElementById('cam-msg');
+    msg.hidden=!errorMsg;
     const btn = document.getElementById('cam-start');
     if (errorMsg) {
         if (msg) msg.textContent = errorMsg;
         if (btn) btn.textContent = '重试开启摄像头';
     } else {
-        if (msg) msg.textContent = '摄像头只用来识别手势，画面只在你手机本地处理，不会上传。';
+        msg.textContent = '';
         if (btn) btn.textContent = '开启摄像头，点亮它';
     }
     startGateEl.hidden = false;
@@ -250,23 +293,31 @@ function showStartGate(errorMsg) {
 
 /* ---------- 拆信 ---------- */
 
-function toggleLetter(show) {
-    if (!letterEl) return;
-    const wasOpen = !letterEl.hidden;
-    letterEl.hidden = !show;
-    updateDim();
-    if (show) {
-        startAudio();
-        playChime();
-    } else if (wasOpen) {
-        showEndPrompt();
+function toggleLetter(show,complete=false) {
+    const wasOpen=!letterEl.hidden;
+    if(show){
+        letterEl.classList.remove('read','opened','leaving');
+        letterEl.hidden=false;startAudio();duck(true);playChime();updateDim();
+    }else if(wasOpen){
+        duck(false);
+        if(!complete){letterEl.hidden=true;updateDim();return}
+        STATE.mode='TREE';STATE.focusTarget=null;
+        dissolve(letterEl.querySelector('.letter-card').getBoundingClientRect());
+        letterEl.classList.add('leaving');playChime();
+        setTimeout(()=>{
+            letterEl.hidden=true;updateDim();
+            message(['愿你不止圣诞快乐','也愿你岁岁平安，日日欢喜'],6200);
+            setTimeout(()=>{fireworks(13);playChime()},1800);
+            setTimeout(showEndPrompt,6800);
+        },900);
     }
 }
 
 /* ---------- 手势教练 / 顶部提示 ---------- */
 
 function showCoach() {
-    if (coachEl) coachEl.hidden = false;
+    if (!coachEl) return;
+    coachEl.hidden=false;
 }
 
 function hideCoach() {
@@ -279,22 +330,22 @@ function markGesture(type) {
     if (row) row.classList.add('done');
     const done = coachEl.querySelectorAll('.coach-row.done').length;
     const foot = document.getElementById('coach-foot');
-    if (foot && done >= 3) {
+    if (foot && done === coachEl.querySelectorAll('.coach-row:not([hidden])').length) {
         foot.textContent = '都学会啦，可以拆开信了';
         setTimeout(hideCoach, 2500); // 学完自动收起，别一直挡着
     }
 }
 
-let toastTimer = 0;
+let toastTimer = 0, toastExit = 0;
 function showToast(text) {
     if (!toastEl) return;
-    toastEl.textContent = text;
+    clearTimeout(toastExit);toastEl.textContent = text;
     toastEl.hidden = false;
     requestAnimationFrame(() => toastEl.classList.add('show'));
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
         toastEl.classList.remove('show');
-        setTimeout(() => { toastEl.hidden = true; }, 500);
+        toastExit=setTimeout(() => { toastEl.hidden = true; }, 300);
     }, 2200);
 }
 
@@ -344,6 +395,8 @@ async function onSnap() {
 }
 
 function openViewfinder() {
+    clearTimeout(toastTimer); clearTimeout(toastExit);
+    if (toastEl) { toastEl.hidden = true; toastEl.classList.remove('show'); }
     const vf = document.getElementById('viewfinder');
     const v = document.getElementById('viewfinder-video');
     const main = document.getElementById('webcam');
@@ -352,7 +405,7 @@ function openViewfinder() {
         v.srcObject = main.srcObject;
         v.play().catch(() => {});
     }
-    vf.hidden = false;
+    decorate();vf.hidden = false;
 }
 
 function closeViewfinder() {
@@ -368,33 +421,11 @@ function closeViewfinder() {
     if (vf) vf.hidden = true;
 }
 
-function runCountdown() {
-    return new Promise((resolve) => {
-        const el = document.getElementById('countdown');
-        if (!el) {
-            resolve();
-            return;
-        }
-        let n = 3;
-        el.hidden = false;
-        el.textContent = n;
-        requestAnimationFrame(() => el.classList.add('show'));
-        playPop();
-        const iv = setInterval(() => {
-            n -= 1;
-            if (n > 0) {
-                el.textContent = n;
-                playPop();
-            } else {
-                clearInterval(iv);
-                el.classList.remove('show');
-                setTimeout(() => {
-                    el.hidden = true;
-                }, 180);
-                resolve();
-            }
-        }, 700);
-    });
+async function runCountdown() {
+    for(let n=3;n>0;n--){
+        tick(n);playPop();
+        await new Promise(resolve=>setTimeout(resolve,1000));
+    }
 }
 
 function flashScreen() {
@@ -410,25 +441,34 @@ function flashScreen() {
     }, 70);
 }
 
-let undoTimer = 0;
-function showUndo(text, onUndo) {
-    const el = document.getElementById('undo');
-    const txt = document.getElementById('undo-text');
-    const btn = document.getElementById('undo-btn');
-    if (!el) return;
-    if (txt) txt.textContent = text;
-    el.hidden = false;
+let undoTimer,progress;
+const pending=[];
+function showUndo(record,index,thumb){
+    pending.push({record,index});
+    const el=document.getElementById('undo'),btn=document.getElementById('undo-btn');
+    const image=document.getElementById('undo-img');
+    image.src=thumb;
+    document.getElementById('undo-text').textContent='已删除 '+pending.length+' 张照片';
+    btn.textContent=pending.length>1?'全部撤销':'撤销';
+    el.hidden=false;
     clearTimeout(undoTimer);
-    if (btn) {
-        btn.onclick = () => {
-            el.hidden = true;
-            clearTimeout(undoTimer);
-            if (onUndo) onUndo();
-        };
+    progress?.cancel();
+    const duration=6000;
+    progress=el.querySelector('.undo-time').animate([{transform:'scaleX(1)'},{transform:'scaleX(0)'}],{duration,fill:'forwards'});
+    function dismiss(){
+        clearTimeout(undoTimer);progress.cancel();
+        pending.length=0;el.hidden=true;btn.onclick=null;image.removeAttribute('src');
     }
-    undoTimer = setTimeout(() => {
-        el.hidden = true;
-    }, 3200);
+    btn.onclick=async()=>{
+        const batch=pending.slice().reverse();
+        dismiss();
+        let count=0;
+        for(const entry of batch){
+            if(await restore(entry.record,entry.index))count++;
+        }
+        showToast(count===batch.length?'已恢复 '+count+' 张照片':'部分照片未恢复，请检查相册容量');
+    };
+    undoTimer=setTimeout(dismiss,duration);
 }
 
 function buildGallery() {
@@ -452,7 +492,7 @@ function buildGallery() {
         img.alt = '回忆';
         img.loading = 'lazy';
         try {
-            img.src = item.canvas.toDataURL('image/jpeg', 0.72);
+            img.src = item.thumb ??= item.canvas.toDataURL('image/jpeg', 0.72);
         } catch {
             // 忽略异常
         }
@@ -460,7 +500,7 @@ function buildGallery() {
 
         btn.addEventListener('click', () => {
             STATE.mode = 'FOCUS';
-            STATE.focusTarget = item.mesh;
+            STATE.focusTarget = item.mesh; STATE.revealPhotos=true; document.body.classList.remove('dim-scene');
             const g = document.getElementById('gallery');
             if (g) {
                 g.classList.remove('open');
@@ -475,14 +515,26 @@ function buildGallery() {
         del.setAttribute('aria-label', '删除这张');
         del.addEventListener('click', (e) => {
             e.stopPropagation();
-            const canvas = item.canvas;
+            const record=item.record;
+            const index=getPhotoItems().indexOf(item);
             removePhoto(item.mesh);
-            showUndo('已删除一张', () => {
-                addCanvasPhoto(canvas);
-                showToast('已恢复');
-            });
+            showUndo(record,index,img.src);
         });
 
+        const pen=document.createElement('button');
+        pen.className='edit-note';pen.textContent='寄语';
+        pen.onclick=()=>{
+            const dlg=document.querySelector('#annotation'),form=dlg.querySelector('form');
+            form.elements.back.value=item.record.back||'';form.elements.day.value=item.record.date||'';
+            form.elements.note.value=item.record.note||'';
+            form.onsubmit=e=>{
+                if(e.submitter.value==='save')annotate(item,form.elements.day.value,form.elements.note.value.trim(),form.elements.back.value.trim());
+            };
+            dlg.showModal();
+        };
+        const fav=document.createElement('button');fav.className='fav';
+        fav.textContent=item.record.favorite?'★':'☆';fav.title='收藏到树的正面';fav.onclick=()=>favorite(item);
+        wrap.append(fav,pen);
         wrap.appendChild(btn);
         wrap.appendChild(del);
         grid.appendChild(wrap);
@@ -524,7 +576,7 @@ function onKeyDown(e) {
     const type = ((el && el.type) || '').toLowerCase();
     const typing = tag === 'TEXTAREA' ||
         (tag === 'INPUT' && ['text', 'search', 'email', 'password', 'tel', 'url', 'number'].includes(type));
-    if (typing) return;
+    if (typing||document.querySelector('dialog[open]')) return;
     // 放过一切组合键：Cmd/Ctrl+S 是「保存网页」，不该把树炸开；
     // Cmd+H 是 macOS 的隐藏窗口，Ctrl+D 是加书签，都不该被我们截胡。
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -574,3 +626,4 @@ export function hideLoader() {
     loader.style.opacity = '0';
     setTimeout(() => loader.remove(), 800);
 }
+

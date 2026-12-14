@@ -9,17 +9,32 @@ import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { CONFIG, STATE } from './config.js';
 import { particleSystem } from './particle.js';
 import { setStatus, setDebug } from './ui.js';
-import { playScatter } from './audio.js';
+let lastSeen=0, lastFire=-4000, thumbHeld=false, owned=null, lastRun=0;
+const interval=matchMedia('(pointer:coarse)').matches?83:55;
+window.addEventListener('tree:photos-changed',()=>photoQueue=[]);
+window.addEventListener('pointerdown',()=>owned=null);
+window.addEventListener('keydown',()=>owned=null);
+document.addEventListener('visibilitychange',()=>{
+    clearTimeout(timer);
+    if(!document.hidden && stream) predictWebcam();
+});
+let timer;
 
 let firstHandShown = false;
-const firstGesture = { fist: false, open: false, pinch: false };
+const learned=new Set();
+let originX=null;
+function mark(type){
+    if(learned.has(type))return;
+    learned.add(type);
+    window.dispatchEvent(new CustomEvent('tree:gesture-first',{detail:type}));
+}
 
 // 手势防抖：连续稳定若干帧才切换，避免手一抖状态乱跳
 let candidateMode = null;
 let candidateCount = 0;
 let lastSwitchAt = 0;
 const STABLE_FRAMES = 3;
-const SWITCH_COOLDOWN = 220; // ms
+const SWITCH_COOLDOWN = 460; // ms
 
 // 捏合"不重复"：一轮内不重复同一张照片
 let photoQueue = [];
@@ -42,36 +57,28 @@ function applyMode(mode) {
     if (mode === STATE.mode) return;
 
     if (mode === 'SCATTER') {
-        playScatter();
+        // 模式切换由主循环播放音效
         STATE.focusTarget = null;
-        if (!firstGesture.open) {
-            firstGesture.open = true;
-            window.dispatchEvent(new CustomEvent('tree:gesture-first', { detail: 'open' }));
-        }
+
     } else if (mode === 'FOCUS') {
         const photo = pickFocusedPhoto();
         if (!photo) return; // 没照片就不进聚焦，避免变成"空爆炸"
         STATE.focusTarget = photo;
-        if (!firstGesture.pinch) {
-            firstGesture.pinch = true;
-            window.dispatchEvent(new CustomEvent('tree:gesture-first', { detail: 'pinch' }));
-        }
+
     } else if (mode === 'TREE') {
         STATE.focusTarget = null;
-        if (!firstGesture.fist) {
-            firstGesture.fist = true;
-            window.dispatchEvent(new CustomEvent('tree:gesture-first', { detail: 'fist' }));
-        }
+
     }
 
-    STATE.mode = mode;
+    if(mode==='HEART')STATE.focusTarget=null;
+    STATE.mode = owned = mode;
 }
 
 const WASM_PATH = './vendor/mediapipe/wasm';
 const MODEL_PATH = './models/hand_landmarker.task';
 
 const MODE_LABEL = {
-    TREE: '握拳 · 聚成树',
+    HEART:'比心 · 星光', TREE: '握拳 · 聚成树',
     SCATTER: '张开 · 星云',
     FOCUS: '捏合 · 看照片',
 };
@@ -95,10 +102,17 @@ export async function initGestures() {
     if (!handLandmarker) {
         try {
             const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
+            let model={modelAssetPath:MODEL_PATH};
+            if(window.unpack){
+                const [loader,binary,buf]=await Promise.all([vision.wasmLoaderPath,vision.wasmBinaryPath,MODEL_PATH].map(window.unpack));
+                vision.wasmLoaderPath=URL.createObjectURL(new Blob([loader],{type:'text/javascript'}));
+                vision.wasmBinaryPath=URL.createObjectURL(new Blob([binary],{type:'application/wasm'}));
+                model={modelAssetBuffer:buf};
+            }
             handLandmarker = await HandLandmarker.createFromOptions(vision, {
-                baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'GPU' },
+                baseOptions: { ...model, delegate: 'GPU' },
                 runningMode: 'VIDEO',
-                numHands: 1,
+                numHands: 2,
             });
         } catch (err) {
             console.warn('[tree] 手势模型加载失败，仅鼠标模式可用', err);
@@ -121,7 +135,7 @@ export async function initGestures() {
                 frameRate: { ideal: 30 },
             },
         });
-        video.srcObject = stream;
+        consecutiveErrors=0;video.srcObject = stream;
         video.addEventListener('loadeddata', predictWebcam, { once: true });
         setStatus('摄像头已开启，伸手试试');
         return true;
@@ -135,15 +149,19 @@ export async function initGestures() {
 }
 
 function disableWebcamUI(message) {
-    const wrapper = document.getElementById('webcam-wrapper');
-    if (wrapper) wrapper.style.display = 'none';
+
     setStatus(message);
 }
 
 function predictWebcam() {
     // rAF 必须排在最前：一旦 detectForVideo 抛错（video 尚未就绪、GPU 上下文
     // 丢失、ROI 异常），循环就再也排不上队，手势会在余下的整个会话里静默失效。
-    requestAnimationFrame(predictWebcam);
+    clearTimeout(timer);
+    if(document.hidden)return;
+    const now=performance.now();
+    timer=setTimeout(predictWebcam,interval);
+    if(now-lastRun<interval-2||video.readyState<2)return;
+    lastRun=now;
 
     if (!handLandmarker || video.currentTime === lastVideoTime) return;
     lastVideoTime = video.currentTime;
@@ -154,7 +172,13 @@ function predictWebcam() {
         // 偶发一帧失败无所谓，下一帧再来；连续失败才值得提醒
         if (++consecutiveErrors === ERROR_LIMIT) {
             console.warn(`[tree] 手势识别连续 ${ERROR_LIMIT} 帧出错，已降级为鼠标操作`, err);
-            setStatus('手势识别异常 · 鼠标仍可操作');
+            clearTimeout(timer);
+            window.dispatchEvent(new Event("tree:camera-failed"));
+            stream?.getTracks().forEach(track=>track.stop());
+            stream=null;video.srcObject=null;
+            document.body.classList.remove('camera-on');
+            STATE.hand.detected=false;
+            setStatus('手势识别异常 · 可触控操作');
         }
         return;
     }
@@ -167,28 +191,21 @@ function predictWebcam() {
  * 这样手离摄像头远近不同也能稳定识别。
  */
 function processGestures(result) {
-    if (!result.landmarks?.length) {
-        STATE.hand.detected = false;
+    const lm=result.landmarks?.[0];
+    const wrist=lm?.[0],middleMCP=lm?.[9];
+    const handSize=lm?Math.hypot(middleMCP.x-wrist.x,middleMCP.y-wrist.y):0;
+    const now=performance.now();
+    if(handSize<.055){
+        candidateMode=null;candidateCount=0;
+        STATE.hand.x*=.68;
+        if(now-lastSeen<300)return;
+        STATE.hand.detected=false;thumbHeld=false;originX=null;
         document.body.classList.remove('hand-detected');
         setStatus('未检测到手');
-        setDebug('—');
+        if(owned===STATE.mode&&now-lastSeen>1900){STATE.mode='TREE';STATE.focusTarget=null;owned=null}
         return;
     }
-
-    const lm = result.landmarks[0];
-    const wrist = lm[0];
-    const middleMCP = lm[9];   // 中指指根
-
-    // 以「手腕→中指指根」为基准长度，抵消远近带来的尺度差异。
-    // 这道门槛必须在写 STATE.hand 之前：手太小说明人离得很远或识别不稳，
-    // 此时的坐标抖得厉害，一旦写进去就会直接甩动 SCATTER 模式下的视角。
-    const handSize = Math.hypot(middleMCP.x - wrist.x, middleMCP.y - wrist.y);
-    if (handSize < CONFIG.gestures.minHandSize) {
-        STATE.hand.detected = false;
-        document.body.classList.remove('hand-detected');
-        return;
-    }
-
+    lastSeen=now;
     STATE.hand.detected = true;
     document.body.classList.add('hand-detected');
 
@@ -201,8 +218,15 @@ function processGestures(result) {
     // 取负号做镜像：预览画面用 CSS scaleX(-1) 翻转过（照镜子的直觉），
     // 而 MediaPipe 给的是未翻转的原始坐标。不翻的话，用户看着预览里手往右移，
     // 树却往反方向转 —— 画面和操作对不上。
-    STATE.hand.x = -(middleMCP.x - 0.5) * 2;
-    STATE.hand.y = (middleMCP.y - 0.5) * 2;
+    const x=1-2*middleMCP.x;
+    if(originX===null)STATE.hand.x=x;
+    STATE.hand.x+=((Math.abs(x)<.09?0:x)-STATE.hand.x)*.32;
+    if(STATE.mode==='FOCUS'||STATE.mode==='HEART')originX=null;
+    else{
+        originX??=STATE.hand.x;
+        if(Math.abs(STATE.hand.x-originX)>.27 && Math.abs(STATE.hand.x)>.13)mark('rotate');
+    }
+    STATE.hand.y+=(2*middleMCP.y-1-STATE.hand.y)*.32;
 
     const tips = [lm[8], lm[12], lm[16], lm[20]];
     const avgTipDist =
@@ -219,12 +243,22 @@ function processGestures(result) {
 
     // 判定当前想要的状态（先判握拳：否则拇指贴近食指会误判成捏合）
     let desired = null;
-    if (extensionRatio < g.fistExtensionRatio) desired = 'TREE';
+    const thumb=extensionRatio<1.52 && lm[4].y<lm[3].y-.23*handSize &&
+        tips.every(t=>lm[4].y<t.y-.42*handSize);
+    const other=result.landmarks[1];
+    const near=i=>Math.hypot(lm[i].x-other[i].x,lm[i].y-other[i].y)<.64*handSize;
+    if(other&&near(8)&&near(4)&&lm[4].y-lm[8].y>.45*handSize){
+        desired='HEART';
+    }
+    else if(thumb) desired='FIRE';
+    else if (extensionRatio < g.fistExtensionRatio) desired = 'TREE';
     else if (pinchRatio < g.pinchRatio) desired = 'FOCUS';
     else if (extensionRatio > g.openExtensionRatio) desired = 'SCATTER';
 
     // 防抖：连续稳定 N 帧、且过了冷却时间，才真正切换
-    if (desired && desired !== STATE.mode) {
+    if(!thumb)thumbHeld=false;
+    const name=({TREE:'fist',SCATTER:'open',FOCUS:'pinch',HEART:'heart'})[desired];
+    if (desired && (desired !== STATE.mode || !learned.has(name))) {
         if (desired === candidateMode) candidateCount += 1;
         else {
             candidateMode = desired;
@@ -233,7 +267,15 @@ function processGestures(result) {
 
         const now = performance.now();
         if (candidateCount >= STABLE_FRAMES && now - lastSwitchAt > SWITCH_COOLDOWN) {
-            applyMode(desired);
+            if(desired==='FIRE'){
+                if(!thumbHeld&&now-lastFire>2500){
+                    window.dispatchEvent(new Event('tree:fire'));
+                    thumbHeld=true;lastFire=now;mark('fire');
+                }
+             }else{
+                applyMode(desired);
+                if(STATE.mode===desired)mark(name);
+            }
             lastSwitchAt = now;
             candidateMode = null;
             candidateCount = 0;

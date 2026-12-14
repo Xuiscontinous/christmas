@@ -1,16 +1,77 @@
-/**
- * 背景音乐：用 Web Audio 现场合成一段很轻的极光氛围乐（无需任何音频文件）。
- * 这样既不依赖外部资源、也不会有版权问题，纯原创。
- *
- * 浏览器策略：必须在「用户手势」里才能出声，所以首次点击/触摸时才真正 start。
- */
+// 内置钢琴版《平安夜》，音频解码不可用时回退到合成和弦。
+let carol, fallback=false;
+function playDefault(){
+    if(!ctx||song||fallback||!carol.paused)return;
+    carol.play().catch(err=>{
+        if(err.name==='NotSupportedError'&&!fallback){
+            fallback=true;
+            document.querySelector('#song-name').textContent='轻柔和弦';
+            startPad();
+        }
+    });
+}
 
-let ctx = null;
+import {store} from './store.js';
+export function duck(quiet){if(master)fade(master.gain,soundOn?MASTER_VOLUME*(quiet?.29:1):0,.8)}
+let ctx = null, synth, song, trackGain, revision=0;
 let master = null;
 let started = false;
 let soundOn = true;
 
-const MASTER_VOLUME = 0.16;
+let MASTER_VOLUME=.16;
+try{
+    soundOn=localStorage.getItem('tree.sound')!=='off';
+    MASTER_VOLUME=Number(localStorage.getItem('tree.volume')??50)*.0032;
+}catch{}
+function saveSound(){
+    try{localStorage.setItem('tree.sound',soundOn?'on':'off');localStorage.setItem('tree.volume',Math.round(MASTER_VOLUME/.0032))}catch{}
+}
+export function initSound(btn){
+    btn.textContent=soundOn?'声音开':'声音关';
+    const slider=document.querySelector('#volume');
+    slider.value=MASTER_VOLUME/.0032;
+    slider.oninput=()=>{
+        startAudio(); MASTER_VOLUME=slider.value*.0032;
+        if(master)fade(master.gain,soundOn?MASTER_VOLUME:0,.12);
+        saveSound();
+    };
+    document.querySelector('#music').onchange=e=>{
+        const file=e.target.files[0];e.target.value='';
+        if(file){revision++;startAudio();setSong(file,true)}
+    };
+    document.querySelector('#reset-song').onclick=()=>{revision++;setSong(null,true)};
+    store('get','music').then(r=>{if(r&&!revision)setSong(r.file,false)});
+}
+function setSong(file,save){
+    if(song){
+        const old=song;
+        if(trackGain)fade(trackGain.gain,0,.55);
+        setTimeout(()=>{old.pause();URL.revokeObjectURL(old.src)},650);
+    }
+    trackGain=null;song=null;
+    document.querySelector('#song-name').textContent=file?file.name:(fallback?'轻柔和弦':'平安夜 · 轻钢琴');
+    if(file){
+        const audio=song=new Audio(URL.createObjectURL(file));audio.loop=true;
+        audio.onerror=()=>{if(song===audio){setSong(null,true);alert('无法播放此音乐，已恢复默认配乐')}};
+        if(save)audio.oncanplay=()=>{if(song===audio){audio.oncanplay=null;store('put',{file},'music')}};
+    }else if(save)store('delete','music');
+    if(ctx)mixSong();
+}
+function mixSong(){
+    fade(synth.gain,song?0:1,.7);
+    if(!song){playDefault();return}
+    setTimeout(()=>{if(song)carol.pause()},800);
+    if(!trackGain){
+        trackGain=ctx.createGain();trackGain.gain.value=0;
+        ctx.createMediaElementSource(song).connect(trackGain).connect(master);
+        fade(trackGain.gain,1,1);
+    }
+    const active=song;
+    song.play().catch(()=>{if(active===song)fade(synth.gain,1,.5)});
+}
+export function playGather(){
+    if(ctx)[784,659,523,392].forEach((n,i)=>blip(n,i*.105,1.3,.055));
+}
 
 export function startAudio() {
     if (!ctx) {
@@ -21,30 +82,21 @@ export function startAudio() {
         master = ctx.createGain();
         master.gain.value = 0;
         master.connect(ctx.destination);
+        synth=ctx.createGain();synth.connect(master);
 
-        // 简易「混响」：一个带反馈的延迟，让 bells 有空间感
-        const delay = ctx.createDelay(0.8);
-        delay.delayTime.value = 0.34;
-        const feedback = ctx.createGain();
-        feedback.gain.value = 0.33;
-        const wet = ctx.createGain();
-        wet.gain.value = 0.28;
-        delay.connect(feedback);
-        feedback.connect(delay);
-        delay.connect(wet);
-        wet.connect(master);
-
-        startPad();
-        startBells(delay);
+        carol=document.getElementById('carol');
+        const quiet=ctx.createGain();quiet.gain.value=.69;
+        ctx.createMediaElementSource(carol).connect(quiet).connect(synth);
     }
 
     if (ctx.state === 'suspended') ctx.resume();
+    if(!started||song?.paused||(!song&&carol.paused))mixSong();
     started = true;
     fade(master.gain, soundOn ? MASTER_VOLUME : 0, 1.6);
 }
 
 export function toggleSound() {
-    soundOn = !soundOn;
+    soundOn = !soundOn;saveSound();
     if (master) fade(master.gain, soundOn ? MASTER_VOLUME : 0, 0.5);
     return soundOn;
 }
@@ -93,7 +145,7 @@ function startPad() {
 
             osc.connect(gain);
             gain.connect(lp);
-            lp.connect(master);
+            lp.connect(synth);
             osc.start(t);
             osc.stop(t + dur + 0.1);
         });
@@ -101,34 +153,6 @@ function startPad() {
 
     playChord();
     setInterval(playChord, 4200);
-}
-
-/** 偶尔叮一声的钟琴，点缀旋律。 */
-function startBells(fx) {
-    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
-
-    const ring = () => {
-        const freq = scale[Math.floor(Math.random() * scale.length)];
-        const t = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0, t);
-        gain.gain.linearRampToValueAtTime(0.06, t + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.9);
-
-        osc.connect(gain);
-        gain.connect(master);
-        gain.connect(fx);
-        osc.start(t);
-        osc.stop(t + 2.0);
-    };
-
-    setInterval(() => {
-        if (soundOn && started && Math.random() < 0.72) ring();
-    }, 1500);
 }
 
 /* ---------- 关键时刻音效 ---------- */

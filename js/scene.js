@@ -81,7 +81,7 @@ export function initScene() {
     // 一开始站远一点，由 startIntro() 缓缓推近，形成开场运镜
     camera.position.set(0, 6, 74);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio));
     renderer.setSize(vw, vh, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -161,6 +161,8 @@ function setupControls() {
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.enablePan = false;
+    controls.touches.ONE=THREE.TOUCH.ROTATE;
+    controls.touches.TWO=THREE.TOUCH.DOLLY_PAN;
     controls.minDistance = CONFIG.camera.minDistance;
     controls.maxDistance = CONFIG.camera.maxDistance;
     controls.target.set(0, 2, 0);
@@ -181,7 +183,7 @@ function setupPostProcessing() {
         1.5, 0.4, 0.85
     );
     bloomPass.threshold = 0.72;
-    bloomPass.strength = 0.62;
+    bloomPass.strength = 0.67;
     bloomPass.radius = 0.45;
 
     composer = new EffectComposer(renderer);
@@ -194,6 +196,9 @@ function onResize() {
     const vw = (container && container.clientWidth) || window.innerWidth;
     const vh = (container && container.clientHeight) || window.innerHeight;
     camera.aspect = vw / vh;
+    camera.fov = THREE.MathUtils.radToDeg(2*Math.atan(Math.max(vh<540?.47:.392, .252/camera.aspect)));
+    camera.clearViewOffset();
+    if(vh<540) camera.setViewOffset(vw,vh,0,.065*vh,vw,vh);
     camera.updateProjectionMatrix();
     renderer.setSize(vw, vh, false);
     composer.setSize(vw, vh);

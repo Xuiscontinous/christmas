@@ -1,3 +1,4 @@
+import {greetings} from './greetings.js';
 /**
  * 照片：加载、做成金框拍立得、沿树身螺旋排布。
  */
@@ -12,6 +13,7 @@ import { createPlaceholderTexture } from './utils.js';
  * 当照片数正好是 loops 的倍数（例如 3 张 / 3 圈），每张相差整圈，
  * 结果所有照片叠在同一条竖线上。叠加黄金角可以保证任意数量都均匀散开。
  */
+import {store} from './store.js';
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 const photoMeshGroup = new THREE.Group();
@@ -22,7 +24,7 @@ let layoutQueued = false;
 
 /**
  * 把一张图片画成宝丽来相纸（白框 + 底部留白 + 一行小字），返回纹理。
- * 用 cover 方式裁切填满相纸，避免照片被拉变形。
+ * 按原比例完整显示照片。
  */
 function makePolaroidTexture(image, caption) {
     const CARD_W = 448;
@@ -42,7 +44,7 @@ function makePolaroidTexture(image, caption) {
 
     const iw = image.width || 1;
     const ih = image.height || 1;
-    const scale = Math.max(photoW / iw, photoH / ih);
+    const scale = Math.min(photoW / iw, photoH / ih);
     const dw = iw * scale;
     const dh = ih * scale;
     const dx = PAD + (photoW - dw) / 2;
@@ -66,6 +68,7 @@ function makePolaroidTexture(image, caption) {
 
     // 底部留白（宝丽来相纸风格），不再写任何文字
 
+    drawLabel(canvas,caption);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
@@ -97,23 +100,24 @@ function captionFromFilename(name) {
 }
 
 export async function loadInitialPhotos() {
-    const local = await readManifest();
-
-    if (local.length) {
-        await Promise.all(
-            local.map((name) => loadPhoto(`./images/${name}`, captionFromFilename(name)))
-        );
-    } else {
-        await Promise.all(CONFIG.preload.fallbackImages.map((url) => loadPhoto(url)));
+    const entries=(await store('getAll'))||[];
+    const records=entries.filter(r=>r.kind==='photo');
+    
+    const local=window.giftImages?.map(i=>i.name)??await readManifest();
+    const urls=local.map(n=>'./images/'+n);
+    for(const src of urls.slice(0,CONFIG.photos.maxCount)){
+        const id='preset:'+src;
+        const saved=records.find(r=>r.id===id); if(!saved?.deleted)await loadPhoto(window.giftImages?.find(i=>i.name===src.slice(9))?.src||src,saved||{id,kind:'photo',src,note:captionFromFilename(src.slice(9)),...greetings[src.slice(9)]});
     }
-
-    // 一张都没加载成功（离线、或者外链图床挂了）就用本地生成的占位图兜底
-    if (photoCount() === 0) {
-        console.info('[tree] 未加载到任何照片，已挂上占位图。把照片放进 ./images/ 并列进 manifest.json 即可替换。');
-        for (let i = 0; i < CONFIG.photos.placeholderCount; i++) {
-            addPhotoToScene(createPlaceholderTexture(i));
+    if(!urls.length){
+        for(let i=0;i<CONFIG.photos.placeholderCount;i++){
+            const id='preset:card'+i;
+            const saved=records.find(r=>r.id===id); if(saved?.deleted)continue;
+            const texture=createPlaceholderTexture(i);
+            addPhotoToScene(texture,saved||{id,kind:'photo',src:compress(texture.image),note:'圣诞快乐'});
         }
     }
+    for(const record of records)if(!record.deleted&&!record.id.startsWith("preset:"))await loadPhoto(record.src,record);
 }
 
 async function readManifest() {
@@ -129,14 +133,13 @@ async function readManifest() {
 }
 
 /** 加载一张图；无论成功失败都 resolve，这样调用方可以等「全部尝试完毕」。 */
-function loadPhoto(url, caption) {
+function loadPhoto(url, caption, index) {
     return new Promise((resolve) => {
         textureLoader.load(
             url,
             (texture) => {
                 texture.colorSpace = THREE.SRGBColorSpace;
-                addPhotoToScene(texture, caption);
-                resolve(true);
+                resolve(addPhotoToScene(texture, caption,index));
             },
             undefined,
             () => {
@@ -147,13 +150,18 @@ function loadPhoto(url, caption) {
     });
 }
 
-export function addPhotoToScene(texture, caption) {
+export function addPhotoToScene(texture, caption,index=photoItems.length) {
     if (photoCount() >= CONFIG.photos.maxCount) {
         texture.dispose();
         return false;
     }
 
     const image = texture.image;
+    const record=typeof caption==='object'&&caption?caption:{
+        kind:'photo',id:'local:'+Date.now()+Math.random(),src:compress(image),note:caption||'',date:''
+    };
+    if(record!==caption)store('put',record,record.id);
+    caption=record;
     let polaroid;
     if (image && image.width) {
         polaroid = makePolaroidTexture(image, caption);
@@ -170,13 +178,14 @@ export function addPhotoToScene(texture, caption) {
     );
     mesh.scale.setScalar(0.72);
 
+    mesh.userData.favorite=record.favorite;
     photoMeshGroup.add(mesh);
     const particle = new Particle(mesh, 'PHOTO');
-    particle.revealDelay = photoCount() * 0.08; // 被唤醒时的错落感
+    particle.revealDelay = Math.min(.52, photoCount() * .08); // 被唤醒时的错落感
     particleSystem.push(particle);
 
     // 记录到相册（缩略图用它）
-    photoItems.push({ mesh, canvas: polaroid.image });
+    photoItems.splice(index,0,{ mesh, canvas: polaroid.image, record });
 
     // 原始纹理已经画进相纸里了，可以释放
     texture.dispose();
@@ -206,7 +215,11 @@ export function removePhoto(mesh) {
     if (mesh.geometry) mesh.geometry.dispose();
 
     const gi = photoItems.findIndex((it) => it.mesh === mesh);
-    if (gi >= 0) photoItems.splice(gi, 1);
+    if(gi>=0){
+        const {record}=photoItems.splice(gi,1)[0];
+        if(record.id.startsWith('preset:'))store('put',{kind:'photo',id:record.id,deleted:true},record.id);
+        else store('delete',record.id);
+    }
 
     if (STATE.focusTarget === mesh) {
         STATE.focusTarget = null;
@@ -248,6 +261,11 @@ export function addCanvasPhoto(canvas, caption) {
  * 沿树的锥面把照片排成螺旋。
  * 每加一张就重排一次是 O(n²)，所以合并到下一个微任务里只跑一次。
  */
+export function favorite(item){
+    item.mesh.userData.favorite=item.record.favorite=!item.record.favorite;
+    store('put',item.record,item.record.id);updatePhotoLayout();
+    window.dispatchEvent(new Event('tree:photos-changed'));
+}
 function queueLayout() {
     if (layoutQueued) return;
     layoutQueued = true;
@@ -262,7 +280,7 @@ export function updatePhotoLayout() {
     if (!photos.length) return;
 
     const fullH = CONFIG.particles.treeHeight;
-    const h = fullH * 0.9;
+    const h = fullH * 0.74;
     const stepY = h / photos.length;
 
     photos.forEach((p, i) => {
@@ -270,14 +288,14 @@ export function updatePhotoLayout() {
         const normalizedH = (y + fullH / 2) / fullH;
 
         // 比树身半径再外扩 3，让照片浮在装饰物外面
-        const r = Math.max(CONFIG.particles.treeRadius * (1.0 - normalizedH), 1.0) + 3.0;
-        const angle = normalizedH * Math.PI * 2 * CONFIG.photos.loops + i * GOLDEN_ANGLE;
+        const r = Math.max(CONFIG.particles.treeRadius * (1.0 - normalizedH), 1.0) + 0.92;
+        const angle = p.mesh.userData.favorite ? Math.PI/2-STATE.rotation.y+.38*Math.sin(i*3.8) : normalizedH * Math.PI * 2 * CONFIG.photos.loops + i * GOLDEN_ANGLE;
 
         p.posTree.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
     });
 }
 
-export function handleImageUpload(event) {
+export async function handleImageUpload(event) {
     const files = Array.from(event.target.files || []).filter((f) => f.type.startsWith('image/'));
 
     // 必须在任何早退之前清空：否则用户选了一个筛完为空的文件夹（比如里面都是
@@ -298,22 +316,39 @@ export function handleImageUpload(event) {
         console.warn(`[tree] 选中 ${files.length} 张，只加载前 ${room} 张（上限 ${CONFIG.photos.maxCount}）`);
     }
 
-    files.slice(0, room).forEach((file) => {
-        // 用 object URL 而不是 FileReader 的 base64：后者会把整张图以字符串
-        // 形式多留一份在内存里，选文件夹时很容易把内存吃满。
-        const url = URL.createObjectURL(file);
-        textureLoader.load(
-            url,
-            (texture) => {
-                texture.colorSpace = THREE.SRGBColorSpace;
-                addPhotoToScene(texture, '我们的回忆');
-                URL.revokeObjectURL(url);
-            },
-            undefined,
-            () => {
-                console.warn(`[tree] 无法读取 ${file.name}`);
-                URL.revokeObjectURL(url);
-            }
-        );
-    });
+    for(const file of files.slice(0,room)){
+        const url=URL.createObjectURL(file);
+        try{await loadPhoto(url,'')}finally{URL.revokeObjectURL(url)}
+    }
 }
+function compress(img){
+    const c=document.createElement('canvas');
+    const scale=Math.min(1,1440/Math.max(img.width,img.height));
+    c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    g.drawImage(img,0,0,c.width,c.height);
+    return c.toDataURL('image/jpeg',.82);
+}
+function drawLabel(c,record){
+    const g=c.getContext('2d');
+    g.fillStyle='#f2eee4';g.fillRect(0,426,448,134);
+    g.textAlign='center';g.fillStyle='#573a2a';g.font='26px STKaiti,KaiTi,serif';
+    g.fillText(record?.note||'',224,480,398);
+    g.font='20px Georgia';g.fillText(record?.date||'',224,524);
+}
+export function annotate(item,date,note,back){
+    Object.assign(item.record,{date,note,back}); item.mesh.userData.back=back;
+    drawLabel(item.canvas,item.record);
+    item.mesh.material.map.needsUpdate=true;
+    item.thumb=null;
+    store('put',item.record,item.record.id);
+    window.dispatchEvent(new Event('tree:photos-changed'));
+}
+export async function restore(record,index){
+    if(await loadPhoto(window.giftImages?.find(i=>'./images/'+i.name===record.src)?.src||record.src,record,index)){
+        await store('put',record,record.id);
+        return true;
+    }
+    return false;
+}
+

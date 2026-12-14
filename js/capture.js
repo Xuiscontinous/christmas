@@ -49,7 +49,16 @@ export async function saveCard() {
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, CARD_W, CARD_H);
 
-        ctx.drawImage(gl, 0, 0, CARD_W, imgH);
+        const photo=document.querySelector('#memory img');
+        if(photo?.naturalWidth){
+            ctx.filter='brightness(.55) blur(3px)';
+            ctx.drawImage(gl,0,0,CARD_W,imgH);
+            ctx.filter='none';
+            const k=Math.min(CARD_W*.76/photo.naturalWidth,imgH*.68/photo.naturalHeight);
+            const w=k*photo.naturalWidth,h=k*photo.naturalHeight,x=(CARD_W-w)/2,y=(imgH-h)/2;
+            ctx.fillStyle='#fff8ed';ctx.fillRect(x-12*s,y-12*s,w+24*s,h+24*s);
+            ctx.drawImage(photo,x,y,w,h);
+        }else ctx.drawImage(gl, 0, 0, CARD_W, imgH);
 
         // 底部渐隐
         const fadeH = Math.round(imgH * 0.12);
