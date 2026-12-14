@@ -1345,3 +1345,71 @@ body {
     width: 100% !important;
     height: 100% !important;
 }
+
+/* ============ 分享卡片预览 ============ */
+#card-view {
+    position: absolute;
+    inset: 0;
+    z-index: 92;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
+    background: rgba(3, 8, 16, 0.82);
+    backdrop-filter: blur(6px);
+}
+
+#card-view[hidden] {
+    display: none;
+}
+
+.cv-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    max-height: 94vh;
+}
+
+#card-img {
+    max-width: min(92vw, 520px);
+    max-height: 78vh;
+    border-radius: 10px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.cv-hint {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 12px;
+    letter-spacing: 1px;
+}
+
+.cv-actions {
+    display: flex;
+    gap: 10px;
+}
+
+/* 手机端：手势教练挪到底部、横排、绝不挡树 */
+@media (max-width: 720px) {
+    #gesture-coach {
+        left: 50%;
+        right: auto;
+        top: auto;
+        bottom: 86px;
+        transform: translateX(-50%);
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        border-radius: 999px;
+    }
+
+    #gesture-coach .coach-title { display: none; }
+    #gesture-coach .coach-row { padding: 0; font-size: 12px; gap: 4px; }
+    #gesture-coach .coach-foot { display: none; }
+}

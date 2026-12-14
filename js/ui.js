@@ -157,6 +157,18 @@ export function initUI() {
         if (p) p.hidden = true;
     });
 
+    const cvClose = document.getElementById('card-view-close');
+    if (cvClose) cvClose.addEventListener('click', () => {
+        const v = document.getElementById('card-view');
+        if (v) v.hidden = true;
+        if (window.__cardUrl) {
+            try { URL.revokeObjectURL(window.__cardUrl); } catch { /* 忽略 */ }
+            window.__cardUrl = null;
+        }
+        const img = document.getElementById('card-img');
+        if (img) img.removeAttribute('src');
+    });
+
     // 浏览器要求音乐必须由用户手势触发：任何第一次点击/触摸都启动一次
     window.addEventListener('pointerdown', () => startAudio(), { once: true });
 
@@ -267,7 +279,10 @@ function markGesture(type) {
     if (row) row.classList.add('done');
     const done = coachEl.querySelectorAll('.coach-row.done').length;
     const foot = document.getElementById('coach-foot');
-    if (foot && done >= 3) foot.textContent = '都学会啦，可以拆开信了';
+    if (foot && done >= 3) {
+        foot.textContent = '都学会啦，可以拆开信了';
+        setTimeout(hideCoach, 2500); // 学完自动收起，别一直挡着
+    }
 }
 
 let toastTimer = 0;

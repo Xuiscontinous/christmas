@@ -1,8 +1,8 @@
 /**
  * 导出竖版「分享卡片」。
- * 关键：
- *  - 导出瞬间临时提高渲染分辨率再截帧 → 不糊；
- *  - 固定成一张海报比例（宽 1080，文字区固定高度），不会被竖屏撑得又高又空。
+ * - 导出瞬间临时提高分辨率渲染一帧（不放大所以清晰），并用 try/finally 保证一定还原；
+ * - 卡宽取 min(1080, 源宽)，保证只缩小不放大 → 不糊、也不吃爆显存；
+ * - 生成后直接在页面里弹出图片（手机长按保存），不再依赖 window.open。
  */
 import { composer, renderer, camera } from './scene.js';
 
@@ -12,72 +12,95 @@ export async function saveCard() {
     const cssW = (container && container.clientWidth) || window.innerWidth;
     const cssH = (container && container.clientHeight) || window.innerHeight;
 
-    // 1) 用更高分辨率渲染一帧，用于导出
     const oldPR = renderer.getPixelRatio();
-    const capPR = Math.min(3, Math.max(2, window.devicePixelRatio || 2));
-    renderer.setPixelRatio(capPR);
-    renderer.setSize(cssW, cssH, false);
-    if (composer.setPixelRatio) composer.setPixelRatio(capPR);
-    composer.setSize(cssW, cssH);
-    camera.aspect = cssW / cssH;
-    camera.updateProjectionMatrix();
-    composer.render();
+    let cardCanvas = null;
 
-    const srcW = gl.width;
-    const srcH = gl.height;
+    try {
+        // 1) 高分辨率渲染一帧用于导出（最多 2x，避免手机显存爆）
+        const capPR = Math.min(2, Math.max(1.5, window.devicePixelRatio || 2));
+        renderer.setPixelRatio(capPR);
+        renderer.setSize(cssW, cssH, false);
+        if (composer.setPixelRatio) composer.setPixelRatio(capPR);
+        composer.setSize(cssW, cssH);
+        camera.aspect = cssW / cssH;
+        camera.updateProjectionMatrix();
+        composer.render();
 
-    // 2) 按固定海报比例排版
-    const CARD_W = 1080;
-    const imgH = Math.round((CARD_W * srcH) / srcW); // 保持画面比例，不拉伸、不裁切
-    const TEXT_H = 470;
-    const CARD_H = imgH + TEXT_H;
+        const srcW = gl.width;
+        const srcH = gl.height;
 
-    const canvas = document.createElement('canvas');
-    canvas.width = CARD_W;
-    canvas.height = CARD_H;
-    const ctx = canvas.getContext('2d');
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+        // 2) 排版：卡宽不超过源宽（只缩小不放大 → 清晰）
+        const CARD_W = Math.min(1080, srcW);
+        const s = CARD_W / 1080;
+        const imgH = Math.round((CARD_W * srcH) / srcW);
+        const TEXT_H = Math.round(470 * s);
+        const CARD_H = imgH + TEXT_H;
 
-    // 背景
-    const bg = ctx.createLinearGradient(0, 0, 0, CARD_H);
-    bg.addColorStop(0, '#0b1c30');
-    bg.addColorStop(1, '#050d18');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, CARD_W, CARD_H);
+        const canvas = document.createElement('canvas');
+        canvas.width = CARD_W;
+        canvas.height = CARD_H;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
 
-    // 高清帧缩小到卡片宽度（高质量下采样，所以清晰）
-    ctx.drawImage(gl, 0, 0, CARD_W, imgH);
+        const bg = ctx.createLinearGradient(0, 0, 0, CARD_H);
+        bg.addColorStop(0, '#0b1c30');
+        bg.addColorStop(1, '#050d18');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, CARD_W, CARD_H);
 
-    // 3) 恢复渲染尺寸，别让页面一直停在高分辨率
-    renderer.setPixelRatio(oldPR);
-    renderer.setSize(cssW, cssH, false);
-    if (composer.setPixelRatio) composer.setPixelRatio(oldPR);
-    composer.setSize(cssW, cssH);
-    camera.aspect = cssW / cssH;
-    camera.updateProjectionMatrix();
-    composer.render();
+        ctx.drawImage(gl, 0, 0, CARD_W, imgH);
 
-    // 图片底部一小段渐隐，衔接文字
-    const fadeH = Math.round(imgH * 0.12);
-    const fade = ctx.createLinearGradient(0, imgH - fadeH, 0, imgH);
-    fade.addColorStop(0, 'rgba(5, 13, 24, 0)');
-    fade.addColorStop(1, 'rgba(5, 13, 24, 1)');
-    ctx.fillStyle = fade;
-    ctx.fillRect(0, imgH - fadeH, CARD_W, fadeH);
+        // 底部渐隐
+        const fadeH = Math.round(imgH * 0.12);
+        const fade = ctx.createLinearGradient(0, imgH - fadeH, 0, imgH);
+        fade.addColorStop(0, 'rgba(5, 13, 24, 0)');
+        fade.addColorStop(1, 'rgba(5, 13, 24, 1)');
+        ctx.fillStyle = fade;
+        ctx.fillRect(0, imgH - fadeH, CARD_W, fadeH);
 
-    drawCardText(ctx, CARD_W, imgH, TEXT_H);
-    drawFrame(ctx, CARD_W, CARD_H);
+        drawCardText(ctx, CARD_W, imgH, TEXT_H);
+        drawFrame(ctx, CARD_W, CARD_H);
 
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        cardCanvas = canvas;
+    } finally {
+        // 无论成功失败，都还原渲染尺寸
+        renderer.setPixelRatio(oldPR);
+        renderer.setSize(cssW, cssH, false);
+        if (composer.setPixelRatio) composer.setPixelRatio(oldPR);
+        composer.setSize(cssW, cssH);
+        camera.aspect = cssW / cssH;
+        camera.updateProjectionMatrix();
+        composer.render();
+    }
+
+    if (!cardCanvas) return false;
+
+    const blob = await new Promise((resolve) => cardCanvas.toBlob(resolve, 'image/png'));
     if (!blob) return false;
 
     const url = URL.createObjectURL(blob);
     const stamp = new Date().toISOString().slice(0, 10);
     const filename = `christmas-card-${stamp}.png`;
-    const opened = isIOS() ? window.open(url, '_blank') : clickDownload(url, filename);
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    return Boolean(opened);
+
+    const img = document.getElementById('card-img');
+    const dl = document.getElementById('card-dl');
+    const view = document.getElementById('card-view');
+    if (img) img.src = url;
+    if (dl) {
+        dl.href = url;
+        dl.download = filename;
+    }
+    if (view) view.hidden = false;
+    window.__cardUrl = url;
+
+    // 给足时间保存/下载，再释放
+    setTimeout(() => {
+        try { URL.revokeObjectURL(url); } catch { /* 忽略 */ }
+        window.__cardUrl = null;
+    }, 120000);
+
+    return true;
 }
 
 function drawCardText(ctx, W, top, TEXT_H) {
@@ -85,15 +108,13 @@ function drawCardText(ctx, W, top, TEXT_H) {
     const cx = W / 2;
     ctx.textAlign = 'center';
 
-    // 分隔线 + 小星点
     ctx.strokeStyle = 'rgba(212, 175, 55, 0.5)';
-    ctx.lineWidth = 1 * s;
+    ctx.lineWidth = Math.max(1, 1 * s);
     ctx.beginPath();
     ctx.moveTo(cx - 46 * s, top + 40 * s);
     ctx.lineTo(cx + 46 * s, top + 40 * s);
     ctx.stroke();
 
-    // 标题
     ctx.shadowColor = 'rgba(252, 238, 167, 0.4)';
     ctx.shadowBlur = 24 * s;
     const g = ctx.createLinearGradient(0, top + 92 * s, 0, top + 150 * s);
@@ -104,7 +125,6 @@ function drawCardText(ctx, W, top, TEXT_H) {
     ctx.letterSpacing = `${Math.round(6 * s)}px`;
     ctx.fillText('秦梦婷 · 圣诞快乐', cx, top + 140 * s);
 
-    // 祝福（行楷）
     ctx.shadowBlur = 12 * s;
     ctx.shadowColor = 'rgba(255, 214, 130, 0.3)';
     ctx.fillStyle = '#ffe9b8';
@@ -119,7 +139,6 @@ function drawCardText(ctx, W, top, TEXT_H) {
         ctx.fillText(line, cx, top + 230 * s + i * Math.round(46 * s));
     });
 
-    // 日期
     ctx.shadowBlur = 0;
     ctx.letterSpacing = `${Math.round(2 * s)}px`;
     ctx.fillStyle = 'rgba(212, 175, 55, 0.6)';
@@ -127,23 +146,9 @@ function drawCardText(ctx, W, top, TEXT_H) {
     ctx.fillText('2026 · 圣诞夜', cx, top + TEXT_H - 26 * s);
 }
 
-/** 细金边，让整张图更像一张"成品贺卡" */
 function drawFrame(ctx, W, H) {
-    const inset = 14;
     ctx.strokeStyle = 'rgba(212, 175, 55, 0.22)';
     ctx.lineWidth = 2;
+    const inset = Math.round(14 * (W / 1080));
     ctx.strokeRect(inset, inset, W - inset * 2, H - inset * 2);
-}
-
-function clickDownload(url, filename) {
-    const link = document.createElement('a');
-    link.download = filename;
-    link.href = url;
-    link.click();
-    return true;
-}
-
-function isIOS() {
-    const ua = navigator.userAgent;
-    return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
