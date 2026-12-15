@@ -14,7 +14,6 @@ import { setSnowDensity } from './snow.js';
 const SEEN_KEY = 'grand-luxury-tree:onboarded';
 
 let statusEl = null;
-let debugEl = null;
 let onboardingEl = null;
 let letterEl = null;
 let startGateEl = null;
@@ -25,7 +24,6 @@ let settingsEl = null;
 
 export function initUI() {
     statusEl = document.getElementById('status-info');
-    debugEl = document.getElementById('debug-info');
     onboardingEl = document.getElementById('onboarding');
     letterEl = document.getElementById('letter');
     startGateEl = document.getElementById('start-gate');
@@ -597,8 +595,6 @@ function onKeyDown(e) {
     const key = (e.key || '').toLowerCase();
     if (e.code === 'KeyH' || key === 'h') {
         document.body.classList.toggle('ui-hidden-all');
-    } else if (e.code === 'KeyD' || key === 'd') {
-        document.body.classList.toggle('debug-visible');
     } else if (e.code === 'KeyT' || key === 't') {
         STATE.mode = 'TREE';
         STATE.focusTarget = null;
@@ -613,11 +609,6 @@ function onKeyDown(e) {
 /** 面向用户的一行提示。 */
 export function setStatus(text) {
     if (statusEl) statusEl.textContent = text;
-}
-
-/** 手势原始数值，只有按过 D 才可见。 */
-export function setDebug(text) {
-    if (debugEl) debugEl.textContent = text;
 }
 
 export function hideLoader() {

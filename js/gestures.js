@@ -8,7 +8,7 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { CONFIG, STATE } from './config.js';
 import { particleSystem } from './particle.js';
-import { setStatus, setDebug } from './ui.js';
+import { setStatus } from './ui.js';
 let lastSeen=0, lastFire=-4000, thumbHeld=false, owned=null, lastRun=0;
 const interval=matchMedia('(pointer:coarse)').matches?83:55;
 window.addEventListener('tree:photos-changed',()=>photoQueue=[]);
@@ -234,10 +234,6 @@ function processGestures(result) {
 
     const extensionRatio = avgTipDist / handSize;
     const pinchRatio = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / handSize;
-
-    setDebug(
-        `size ${handSize.toFixed(3)} · ext ${extensionRatio.toFixed(2)} · pinch ${pinchRatio.toFixed(2)}`
-    );
 
     const g = CONFIG.gestures;
 

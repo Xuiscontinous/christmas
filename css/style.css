@@ -307,23 +307,6 @@ input[type='file'] {
     pointer-events: none;
 }
 
-/* D：手势原始数值默认隐藏，调阈值时才打开 */
-#debug-info {
-    position: absolute;
-    top: 5px;
-    left: 5px;
-    display: none;
-    color: rgba(212, 175, 55, 0.9);
-    font-size: 10px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    background: rgba(0, 0, 0, 0.6);
-    padding: 2px 5px;
-    pointer-events: none;
-}
-
-.debug-visible #debug-info {
-    display: block;
-}
 
 /* ============ 小屏适配 ============ */
 @media (max-width: 720px) {
@@ -1444,7 +1427,7 @@ body[data-mode=FOCUS] .hero,body[data-mode=SCATTER] .hero{opacity:0}
 #webcam-wrapper{position:fixed;inset:auto;transform:none;touch-action:none;cursor:grab;width:clamp(88px,13vw,138px);margin:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none}
 body.camera-on:not(.ui-hidden-all) #webcam-wrapper{pointer-events:auto}
 #webcam-wrapper.mini{width:56px}
-.mini #status-info,.mini #debug-info{display:none}
+.mini #status-info{display:none}
 #webcam-wrapper .webcam-frame{width:100%;height:auto;aspect-ratio:1}
 #webcam{position:absolute;inset:0;pointer-events:none}
 .dock{bottom:calc(12px + env(safe-area-inset-bottom))}
