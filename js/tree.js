@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { CONFIG, STATE } from './config.js';
-import { mainGroup, camera, clock } from './scene.js';
+import { mainGroup, camera, clock, renderer } from './scene.js';
 import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
 import { createCaneTexture, createGlowTexture, createNeedleTexture, damp } from './utils.js';
 
@@ -41,9 +41,9 @@ export function createTree() {
     const mat = {
         gold: new THREE.MeshStandardMaterial({
             color: CONFIG.colors.champagneGold,
-            metalness: 1.0, roughness: 0.25,
-            envMapIntensity: 1.24,
-            emissive: 0x6a4a08, emissiveIntensity: 0.7,
+            metalness: .22, roughness: .39,
+            envMapIntensity: .67,
+            emissive: 0xffa02c, emissiveIntensity: .68,
         }),
         green: new THREE.MeshStandardMaterial({
             color: 0x2f7a4b,
@@ -85,7 +85,8 @@ export function createTree() {
 
         for (let i = 0; i < total; i++) {
             const holder = new THREE.Object3D();
-            holder.scale.setScalar(0.26 + Math.random() ** 1.6 * 0.56);
+            holder.scale.setScalar(0.14 + Math.random() ** 2 * 0.46);
+
             holder.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
             particleSystem.push(new Particle(holder, kind.type, false, { mesh: instanced, index: i }));
         }
@@ -159,11 +160,11 @@ export function updateStar(dt = 0.016) {
     }
 
     // 针叶和灯串只在「聚成树」时登场；散开 / 聚焦时平滑淡出，
-    // 否则装饰物都飞走了，还留着一棵幽灵树会穿帮。
+
     const treeVisible = STATE.mode === 'TREE';
     const k = damp(9, dt);
     const sec=STATE.cine??9;
-    star.visible=starHalo.visible=sec>=6&&treeVisible;
+    star.visible=starHalo.visible=sec>=6&&(treeVisible||STATE.mode==="SCATTER");
     if(sec<9)star.scale.setScalar(Math.min(1,Math.max(0,(sec-6)*2.8)));
     const lit=THREE.MathUtils.clamp(sec-5,0,1);
     if(garland){
@@ -178,8 +179,16 @@ export function updateStar(dt = 0.016) {
     }
     if (garland) {
         const twinkle = 0.82 + 0.18 * Math.sin(t * 4.0) + flash * 0.6;
-        garland.material.opacity = THREE.MathUtils.lerp(garland.material.opacity, treeVisible ? twinkle : 0, k);
+        garland.material.opacity = THREE.MathUtils.lerp(garland.material.opacity, (treeVisible||STATE.mode==="SCATTER") ? twinkle : 0, k);
+        garland.children[0].material.opacity=garland.material.opacity;
         garland.visible = sec>=5 && garland.material.opacity > 0.02;
+    }
+    if(crystals){
+        const u=crystals.material.uniforms;
+        u.time.value=t;
+        u.open.value+=((STATE.mode==='SCATTER'||STATE.mode==='FOCUS'?1:0)-u.open.value)*damp(3.5,dt);
+        u.fade.value=THREE.MathUtils.smoothstep(sec,3.4,5.7)*(STATE.mode==='HEART'?0:STATE.mode==='FOCUS'?.24:1);
+        crystals.geometry.setDrawRange(0,Math.floor(crystals.geometry.attributes.position.count*(STATE.density||1)));
     }
     if (groundGlow) {
         groundGlow.material.opacity = 0.25 + 0.05 * Math.sin(t * 1.2);
@@ -238,33 +247,34 @@ function createFoliage() {
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
 
-    const cDark = new THREE.Color(0x08230f);
-    const cMid = new THREE.Color(0x29724b);
-    const cLight = new THREE.Color(0x76a270);
+    const cDark = new THREE.Color(0x011521);
+    const cMid = new THREE.Color(0x087468);
+    const cLight = new THREE.Color(0x4acda7);
     const cGold = new THREE.Color(0xffd966);
     const cIce = new THREE.Color(0xcdeeff);
     const tmp = new THREE.Color();
 
     // 固定的主光方向（世界坐标），用来在生成时把明暗「烘焙」进顶点色
     const L = new THREE.Vector3(-0.45, 0.82, 0.55).normalize();
-    const tiers = 7;
+    const tiers = 10;
 
     for (let i = 0; i < count; i++) {
         // 底部周长最大、最容易被画成「绿雾」，所以把点往底部倾斜，让表面密度均匀
-        const t = Math.pow(Math.random(), 1.35);
-        const yBase = -h / 2 + 3.2;
-        const yTop = h / 2 - 0.4;
-        const y = yBase + t * (yTop - yBase) + (Math.random() - 0.5) * 0.6;
-
-        // 分层：每一层越往下越宽，形成圣诞树一层层的枝叶
-        const tt = (t * tiers) % 1;                     // 0 层顶 → 1 层底
-        const scallop = 1.05 - .23*tt + .032*Math.cos(90*t);
-        const baseR = Math.min(coneRadiusAt(t) * scallop, 7.9);
-
-        // 往里填体积，不是一层空壳
-        const rr = baseR * (0.48 + Math.pow(Math.random(), 0.55) * 0.57);
-        const a = Math.random() * Math.PI * 2;
-
+        // 每层由一圈错开的松枝形成。越靠枝梢，分枝越窄，末端微微上翘。
+        const level=Math.floor((1-Math.sqrt(Math.random()))*tiers);
+        const limbs=34-2*level;
+        const j=Math.floor(Math.random()*limbs);
+        const phase=j*13.45+level*75.23;
+        const side=Math.random()*2-1;
+        const reach=Math.sqrt(Math.random());
+        const t=level/tiers;
+        const a=(j+side*(1.1-.85*reach))*Math.PI*2/limbs+level*2.4;
+        const yBase=-h/2+3.2, yTop=h/2-.4;
+        const tt=1-reach;
+        const y=yBase+t*(yTop-yBase)+3.05*tt*tt+.3*Math.sin(phase)
+            +.28*reach**8-.38*Math.abs(side)+Math.random()*.66;
+        const baseR=coneRadiusAt(t);
+        const rr=baseR*(.21+.81*reach)*(.98+.096*Math.sin(phase*2.8));
         const dirX = Math.cos(a);
         const dirZ = Math.sin(a);
         positions[i * 3] = dirX * rr;
@@ -287,7 +297,7 @@ function createFoliage() {
 
         const shade = 0.45 + 0.75 * diff;
         const ao = 0.55 + 0.45 * Math.min(Math.max((y - yBase) / (yTop - yBase), 0), 1);
-        const depthF = 0.65 + 0.35 * depth;
+        const depthF = (.23+1.42*reach**3)*(.55+.45*(1-Math.abs(side)));
         const k = shade * ao * depthF;
 
         const warmR = 0.68 + 0.55 * diff;
@@ -298,8 +308,8 @@ function createFoliage() {
         colors[i * 3 + 1] = tmp.g * warmG * k;
         colors[i * 3 + 2] = tmp.b * warmB * k;
         const frost=tt+.095*Math.sin(a*9+t*12)+.05*Math.cos(a*17);
-        if(depth>.87&&frost<.16&&Math.random()<.66){
-            colors.set([.54,.71,.82],i*3);
+        if(depth>.87&&frost<.084&&Math.random()<.36){
+            colors.set([.29,.57,.71],i*3);
             positions[i*3+1]+=.16;
         }
     }
@@ -309,7 +319,7 @@ function createFoliage() {
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     const material = new THREE.PointsMaterial({
-        size: 1.09,
+        size: .93,
         map: createNeedleTexture(),
         vertexColors: true,
         transparent: true,
@@ -322,12 +332,14 @@ function createFoliage() {
     foliage = new THREE.Points(geometry, material);
     foliage.frustumCulled = false;
     mainGroup.add(foliage);
+    createCrystals();
+
 }
 
 /** 贴紧树身缠绕的灯串：很多圈、小小的灯泡，暖金为主夹红绿彩灯。 */
 function createGarland() {
     const h = CONFIG.particles.treeHeight;
-    const turns = 7.5;
+    const turns = 8.25;
     const count = Math.max(380, Math.floor(CONFIG.particles.count * 0.72));
 
     const positions = new Float32Array(count * 3);
@@ -345,7 +357,7 @@ function createGarland() {
         const t = i / (count - 1);                      // 0 底部 → 1 顶部
         const y = yBase + t * (yTop - yBase);
         // 半径收缩到枝叶内部，灯才会像「缠在树上」而不是飘在外面
-        const r = coneRadiusAt(t) * 1.01 + 0.16;
+        const r = coneRadiusAt(t) * 1.045 + 0.19;
         const a = t * turns * Math.PI * 2;
 
         positions[i * 3] = Math.cos(a) * r;
@@ -378,7 +390,7 @@ function createGarland() {
     garland.frustumCulled = false;
     mainGroup.add(garland);
     const line=new THREE.CatmullRomCurve3(Array.from({length:count},(_,i)=>new THREE.Vector3().fromArray(positions,i*3)));
-    garland.add(new THREE.Mesh(new THREE.TubeGeometry(line,720,.025,5,false),new THREE.MeshBasicMaterial({color:new THREE.Color(2.1,1.38,.59),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})));
+    garland.add(new THREE.Mesh(new THREE.TubeGeometry(line,720,.032,5,false),new THREE.MeshBasicMaterial({color:new THREE.Color(2.75,1.94,.9),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})));
     const glints=[];
     for(let i=0;i<260;i++){
       let u=Math.sqrt(Math.random()),a=Math.random()*6.283,r=8*u+.14;
@@ -386,7 +398,7 @@ function createGarland() {
     }
     const lights=new THREE.BufferGeometry();
     lights.setAttribute('position',new THREE.Float32BufferAttribute(glints,3));
-    const sparks=new THREE.Points(lights,new THREE.PointsMaterial({map:createGlowTexture(),size:1.25,color:new THREE.Color(2.35,1.47,.63),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+    const sparks=new THREE.Points(lights,new THREE.PointsMaterial({map:createGlowTexture(),size:1.04,color:new THREE.Color(2.35,1.47,.63),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
     (foliage||garland).add(sparks);
     for(const obj of [sparks,garland]){
         obj.material.onBeforeCompile=shader=>{
@@ -542,3 +554,48 @@ function createGifts() {
     mainGroup.add(baseLight);
 }
 
+
+// 从枝梢沿三维螺旋展开，保留近大远小的透视和每颗星的相位。
+let crystals;
+function createCrystals(){
+    const geom=new THREE.BufferGeometry();
+    const n=CONFIG.particles.count*6;
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(
+        Array.from({length:n*3},()=>Math.random()),3));
+    const mat=new THREE.ShaderMaterial({
+        transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+        uniforms:{time:{value:0},open:{value:0},fade:{value:1},pixel:{get value(){return camera.projectionMatrix.elements[5]*renderer.domElement.height*.5;}}},
+        vertexShader:`
+        uniform float time,open,pixel;
+        varying vec3 tint;
+        void main(){
+            float k=position.z;
+            float q=sqrt(position.y);
+            float a=position.x*6.283185;
+            float r=8.*q*(.82+.23*k)+.12;
+            float y=11.58-20.3*q+.22*sin(a*19.);
+            float h=2.*position.y-1.;
+            float b=a+open*(1.6+k*2.7+.17*time);
+            float radius=sqrt(1.-h*h)*(5.+19.*sqrt(k));
+            vec3 p=mix(vec3(r*cos(a),y,r*sin(a)),vec3(radius*cos(b),h*(6.+10.*k),radius*sin(b)),open);
+            vec4 mv=modelViewMatrix*vec4(p,1.);
+            gl_Position=projectionMatrix*mv;
+            float spark=pow(max(0.,sin(time*(1.6+k*2.)+a*35.)),10.);
+            float seed=fract(k*135.3);
+            gl_PointSize=clamp(pixel*(.041+.109*seed*seed+.115*spark+.099*open)/max(1.,-mv.z),1.,15.);
+            tint=mix(vec3(.27,.81,1.),vec3(1.,.59,.2),step(.55,fract(position.y*831.)));
+            tint*= (.062+.55*seed*seed+1.58*spark)*(.4+.6*smoothstep(-5.,5.,p.z));
+        }`,
+        fragmentShader:`
+        varying vec3 tint;
+        uniform float fade;
+        void main(){
+            vec2 d=gl_PointCoord*2.-1.;
+            float k=max(0.,1.-dot(d,d));
+            gl_FragColor=vec4(tint,fade*k*k);
+        }`
+    });
+    crystals=new THREE.Points(geom,mat);
+    crystals.frustumCulled=false;
+    mainGroup.add(crystals);
+}

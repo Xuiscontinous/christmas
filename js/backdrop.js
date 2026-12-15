@@ -15,11 +15,19 @@ export function createBackdrop(camera){
  p.y+=m*(.018*sin(p.x*7.+time*.21)+.009*sin(p.x*14.-time*.32));
  p.x+=.014*m*sin(time*.15+p.y*5.)*sin(p.x*3.14159);
  vec3 col=texture2D(sky,p).rgb;
- float arc=.74+.06*sin(p.x*6.+time*.24)+.05*cos(p.x*9.-time*.19);
- float glow=exp(-abs(p.y-arc)*16.)*m;
- col+=vec3(.055,.24,.17)*glow*(.61+.21*cos(p.x*80.+time)+.18*sin(p.x*129.+time*.7));
- col+=vec3(.15,.065,.25)*m*exp(-abs(p.y-arc-.13)*14.);
- gl_FragColor=vec4(col*film*vec3(.65,.69,.76)*(1.+m*(.14*sin(time*.48+p.x*9.)+.065*cos(time*.31-p.x*16.))),1.);
+ // Two drifting curtains over a dark horizon
+ col *= vec3(.035,.055,.115);
+ float x=p.x*12.+time*.15;
+ float strands=.42+.085*sin(x*53.)+.054*cos(x*127.)+.062*cos(x*83.);
+ for(int i=0;i<2;i++){
+    float u=float(i);
+    float arc=.707+.09*sin(x*.87+u*2.8)+.047*cos(x*1.38+u*3.9+time*.16);
+    float h=p.y-arc;
+    float band=exp(-abs(h)*158.)*.65+exp(-abs(h)*38.)*.34;
+    float curtain=exp(-abs(h)*18.)*smoothstep(-.012,.018,h)*strands;
+    col+=mix(vec3(.004,.32,.68),vec3(.014,.09,.62),u)*(band+curtain)*(.44+.26*sin(1.6*x+u*3.));
+ }
+ gl_FragColor=vec4(col*film,1.);
  }`
  });
  panel=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);

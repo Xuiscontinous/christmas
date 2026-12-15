@@ -24,7 +24,7 @@ function cloud(count,parent,texture,vertex,gold){
         transparent:true,depthWrite:false,blending:T.AdditiveBlending,
         uniforms:{heart,time,wind,spread,size,tex:{value:texture}},
         vertexShader:'attribute vec2 outline; uniform float heart,time,wind,spread,size; varying float light; void main(){'+vertex+'}',
-        fragmentShader:'uniform float heart; uniform sampler2D tex; varying float light; void main(){vec4 c=texture2D(tex,gl_PointCoord); gl_FragColor=vec4(c.rgb*'+(gold?'mix(vec3(3.,1.8,.7),vec3(1.08,.71,.34),heart)':'vec3(.8,.91,1.)')+',c.a*light);}'
+        fragmentShader:'uniform float heart; uniform sampler2D tex; varying float light; void main(){vec4 c=texture2D(tex,gl_PointCoord); gl_FragColor=vec4(c.rgb*'+(gold?'mix(vec3(2.,1.76,1.48),vec3(1.08,.71,.34),heart)':'vec3(.8,.91,1.)')+',c.a*light);}'
     });
     const points=new T.Points(geo,mat);
     points.frustumCulled=false; parent.add(points);return points;
@@ -36,7 +36,7 @@ export function createSnow(){
       vec2 xy=fract(position.xy+vec2(.016*sin(time+position.z*180.)+wind*v,-time*v))*2.1-1.05;
       float z=75.-layer*29.;
       gl_Position=projectionMatrix*vec4(xy*z/vec2(projectionMatrix[0][0],projectionMatrix[1][1]),-z,1.);
-      gl_PointSize=max(1.,size*(1.7+layer*2.05)); light=.25+.17*layer;
+      gl_PointSize=max(1.,size*(1.+layer*1.24)); light=.13+.105*layer;
     `,false);
     dust=cloud(CONFIG.particles.dustCount,mainGroup.parent,createGlowTexture(),`
       float a=position.x*6.283+time*.12+spread*1.6;
@@ -49,7 +49,7 @@ export function createSnow(){
       shape+=vec2(y,position.x-.5)*.44;
       mv.xyz=mix(mv.xyz,vec3(shape,-43.+y),heart);
       gl_Position=projectionMatrix*mv;
-      gl_PointSize=mix(clamp(320.*size/max(1.,-mv.z),1.,24.),(2.2+3.4*position.x)*size,heart);
+      gl_PointSize=mix(clamp(146.*size/max(1.,-mv.z),1.,9.),(2.2+3.4*position.x)*size,heart);
       light=spread*mix(.36+.22*sin(time*3.+a*50.),.81+.16*sin(time*2.+position.x*32.),heart);
     `,true);
 }
