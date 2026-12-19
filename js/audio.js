@@ -1,4 +1,4 @@
-// 内置钢琴版《平安夜》，音频解码不可用时回退到合成和弦。
+// 内置薛之谦《认真的雪》，音频解码不可用时回退到合成和弦。
 let carol, fallback=false;
 function playDefault(){
     if(!ctx||song||fallback||!carol.paused)return;
@@ -14,7 +14,14 @@ function playDefault(){
 import {store} from './store.js';
 export function duck(quiet){if(master)fade(master.gain,soundOn?MASTER_VOLUME*(quiet?.29:1):0,.8)}
 let ctx = null, synth, song, trackGain, revision=0;
-let master = null;
+let master = null, meter, spectrum;
+export function musicLevel(){
+    if(!meter||!soundOn)return 0;
+    meter.getByteFrequencyData(spectrum);
+    let sum=0;
+    for(let i=1;i<=12;i++)sum+=spectrum[i];
+    return sum/3060;
+}
 let started = false;
 let soundOn = true;
 
@@ -49,7 +56,7 @@ function setSong(file,save){
         setTimeout(()=>{old.pause();URL.revokeObjectURL(old.src)},650);
     }
     trackGain=null;song=null;
-    document.querySelector('#song-name').textContent=file?file.name:(fallback?'轻柔和弦':'平安夜 · 轻钢琴');
+    document.querySelector('#song-name').textContent=file?file.name:(fallback?'轻柔和弦':'认真的雪 · 薛之谦');
     if(file){
         const audio=song=new Audio(URL.createObjectURL(file));audio.loop=true;
         audio.onerror=()=>{if(song===audio){setSong(null,true);alert('无法播放此音乐，已恢复默认配乐')}};
@@ -82,6 +89,8 @@ export function startAudio() {
         master = ctx.createGain();
         master.gain.value = 0;
         master.connect(ctx.destination);
+        meter=ctx.createAnalyser();meter.fftSize=512;meter.smoothingTimeConstant=.73;
+        spectrum=new Uint8Array(meter.frequencyBinCount);master.connect(meter);
         synth=ctx.createGain();synth.connect(master);
 
         carol=document.getElementById('carol');

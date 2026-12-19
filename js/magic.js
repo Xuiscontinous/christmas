@@ -104,6 +104,7 @@ export function hitGift(ray){
     const i=hit.instanceId;
     STATE.openBox={i,start:now};playChime();
     setTimeout(()=>{
+        if(i%6===1){window.dispatchEvent(new Event('tree:ticket'));return}
         const items=getPhotoItems().filter(x=>!x.record.id.startsWith('preset:card'));
         if(items.length&&rand()<.62){STATE.mode='FOCUS';STATE.focusTarget=items[Math.floor(rand()*items.length)].mesh}
         else message(['愿你被这个冬天温柔以待。','给秦梦婷，藏在雪里的小小惊喜。','愿你每个平凡的日子，都有闪闪发亮的瞬间。','愿你眼里有光，心里有暖。'][i%4]);
@@ -115,7 +116,7 @@ export function rain(count=22){
 }
 export function fireworks(count=8){
     for(let i=0;i<count;i++){
-        const x=.12+rand()*.76,y=.13+rand()*.48,t=now+i*.32;
+        const x=STATE.stageActive?(i%2?.81:.19)+(rand()-.5)*.15:.12+rand()*.76,y=STATE.stageActive?.32+rand()*.21:.13+rand()*.48,t=now+i*.32;
         for(let j=0;j<100;j++){
             const a=j*2.4,v=(j%3+1)*(.07+rand()*.052);
             shots.push({x,y,t,vx:v*Math.cos(a),vy:v*Math.sin(a),life:1.2+rand()*.9});

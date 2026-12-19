@@ -31,7 +31,7 @@ function mark(type){
 
 // 手势防抖：连续稳定若干帧才切换，避免手一抖状态乱跳
 let candidateMode = null;
-let candidateCount = 0;
+let candidateCount = 0, candidateSince=0, lastCandidateAt=0;
 let lastSwitchAt = 0;
 const STABLE_FRAMES = 3;
 const SWITCH_COOLDOWN = 460; // ms
@@ -55,6 +55,11 @@ function pickFocusedPhoto() {
 
 function applyMode(mode) {
     if (mode === STATE.mode) return;
+    if (mode==='CONCERT'||mode==='BLUEHEART') {
+        owned=null;
+        window.dispatchEvent(new CustomEvent('tree:concert',{detail:mode}));
+        return;
+    }
 
     if (mode === 'SCATTER') {
         // 模式切换由主循环播放音效
@@ -78,7 +83,7 @@ const WASM_PATH = './vendor/mediapipe/wasm';
 const MODEL_PATH = './models/hand_landmarker.task';
 
 const MODE_LABEL = {
-    HEART:'比心 · 星光', TREE: '握拳 · 聚成树',
+    CONCERT:'剪刀手 · 演唱会', BLUEHEART:'比心 · 灯海', HEART:'比心 · 星光', TREE: '握拳 · 聚成树',
     SCATTER: '张开 · 星云',
     FOCUS: '捏合 · 看照片',
 };
@@ -191,6 +196,9 @@ function predictWebcam() {
  * 这样手离摄像头远近不同也能稳定识别。
  */
 function processGestures(result) {
+    if(document.body.matches('.waiting,.filming,.dim-scene,:has(dialog[open])')) {
+        candidateCount=0;candidateMode=null;return;
+    }
     const lm=result.landmarks?.[0];
     const wrist=lm?.[0],middleMCP=lm?.[9];
     const handSize=lm?Math.hypot(middleMCP.x-wrist.x,middleMCP.y-wrist.y):0;
@@ -202,7 +210,7 @@ function processGestures(result) {
         STATE.hand.detected=false;thumbHeld=false;originX=null;
         document.body.classList.remove('hand-detected');
         setStatus('未检测到手');
-        if(owned===STATE.mode&&now-lastSeen>1900){STATE.mode='TREE';STATE.focusTarget=null;owned=null}
+        if(!STATE.stageActive&&owned===STATE.mode&&now-lastSeen>1900){STATE.mode='TREE';STATE.focusTarget=null;owned=null}
         return;
     }
     lastSeen=now;
@@ -243,26 +251,45 @@ function processGestures(result) {
         tips.every(t=>lm[4].y<t.y-.42*handSize);
     const other=result.landmarks[1];
     const near=i=>Math.hypot(lm[i].x-other[i].x,lm[i].y-other[i].y)<.64*handSize;
-    if(other&&near(8)&&near(4)&&lm[4].y-lm[8].y>.45*handSize){
-        desired='HEART';
+    // Compare fingertip reach to the knuckle so mirrored hands work alike.
+    const dist=(a,b=0)=>Math.hypot(lm[a].x-lm[b].x,lm[a].y-lm[b].y)/handSize;
+    const straight=i=>dist(i)>dist(i-2)+.25;
+    const curled=i=>dist(i)<dist(i-2)+.12;
+    const peace=straight(8)&&straight(12)&&curled(16)&&curled(20)&&dist(8,12)>.34;
+    const fingerHeart=curled(12)&&curled(16)&&curled(20)&&dist(4,8)<.42&&
+        Math.min(dist(4),dist(8))>1.28&&dist(8)>dist(6)-.06&&
+        Math.min(dist(4),dist(8))>Math.max(dist(12),dist(16),dist(20))+.24;
+    if(peace) desired='CONCERT';
+    else if(fingerHeart||(other&&near(8)&&near(4)&&lm[4].y-lm[8].y>.45*handSize)){
+        desired='BLUEHEART';
     }
     else if(thumb) desired='FIRE';
     else if (extensionRatio < g.fistExtensionRatio) desired = 'TREE';
     else if (pinchRatio < g.pinchRatio) desired = 'FOCUS';
     else if (extensionRatio > g.openExtensionRatio) desired = 'SCATTER';
 
+    // Once the show starts, releasing the V sign must not become another command.
+    const inShow=STATE.stageActive;
+    if(inShow){
+        const releasing=now-STATE.stageStartedAt<1400;
+        const firmFist=desired==='TREE'&&[8,12,16,20].every(curled)&&extensionRatio<1.32;
+        if(releasing||(!firmFist&&!['BLUEHEART','CONCERT','FIRE'].includes(desired)))desired=null;
+    }
+
     // 防抖：连续稳定 N 帧、且过了冷却时间，才真正切换
     if(!thumb)thumbHeld=false;
-    const name=({TREE:'fist',SCATTER:'open',FOCUS:'pinch',HEART:'heart'})[desired];
+    const name=({TREE:'fist',SCATTER:'open',FOCUS:'pinch',BLUEHEART:'heart',CONCERT:'peace'})[desired];
     if (desired && (desired !== STATE.mode || !learned.has(name))) {
-        if (desired === candidateMode) candidateCount += 1;
+        if (desired === candidateMode && (!inShow||now-lastCandidateAt<350)) candidateCount += 1;
         else {
             candidateMode = desired;
+            candidateSince=now;
             candidateCount = 1;
         }
 
-        const now = performance.now();
-        if (candidateCount >= STABLE_FRAMES && now - lastSwitchAt > SWITCH_COOLDOWN) {
+        lastCandidateAt=now;
+        const hold=inShow?(desired==='TREE'?850:450):0;
+        if (candidateCount >= STABLE_FRAMES && now-candidateSince>=hold && now - lastSwitchAt > SWITCH_COOLDOWN) {
             if(desired==='FIRE'){
                 if(!thumbHeld&&now-lastFire>2500){
                     window.dispatchEvent(new Event('tree:fire'));

@@ -6,7 +6,7 @@ import {isDemoMode} from './demo.js';
 import {star} from './tree.js';
 import {rain,romance,nameMagic,hitGift} from './magic.js';
 import {favorite} from './photos.js';
-import {playChime} from './audio.js';
+
 let last,viewer,prior,auto,zoom=1,dir=0;
 function page(step){
     const items=getPhotoItems();
@@ -74,6 +74,7 @@ export function syncFocus(){
 }
 export function initTouch(){
     viewer=document.createElement('div');viewer.id='memory';viewer.hidden=true;document.body.append(viewer);
+    document.getElementById('star-trigger').addEventListener('click',()=>rain());
     const el=renderer.domElement,ray=new T.Raycaster(),fingers=new Set();
     let down,timer,hold,series=[],sceneMoved;
     const onTree=e=>{
@@ -119,7 +120,7 @@ export function initTouch(){
         const mode=STATE.mode;
         timer=setTimeout(()=>{
             prior=null;if(mode!==STATE.mode)return;
-            if(isStar){rain();playChime();return}
+            if(isStar){window.dispatchEvent(new Event('tree:concert'));rain();return}
             if(hit?.parent&&hit.visible){STATE.mode='FOCUS';STATE.focusTarget=hit}
             else hitGift(ray);
         },325);
@@ -155,5 +156,6 @@ export function initTouch(){
     },true);
     window.addEventListener('resize',()=>place());place();
 }
+
 
 

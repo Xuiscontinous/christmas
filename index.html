@@ -22,15 +22,19 @@
     <script type="importmap">
     {
         "imports": {
+            "./js/gestures.js": "./js/gestures.js?v=7",
+            "./js/audio.js": "./js/audio.js?v=6",
+            "./js/touch.js": "./js/touch.js?v=6",
+            "./js/tree.js": "./js/tree.js?v=6",
             "three": "./vendor/three/build/three.module.js",
             "three/addons/": "./vendor/three/examples/jsm/",
             "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
         }
     }
     </script>
-</head>
+<link rel="stylesheet" href="css/concert.css?v=6"></head>
 <body>
-    <audio id="carol" loop preload="none" src="assets/night.m4a"></audio>
+    <audio id="carol" loop preload="none" src="assets/薛之谦-认真的雪.mp3"></audio>
 
     <div id="loader">
         <div class="spinner"></div>
@@ -38,6 +42,7 @@
     </div>
 
     <div id="canvas-container"></div>
+    <button id="star-trigger" type="button" aria-label="点亮树顶星星" hidden></button>
     <canvas id="skyFX"></canvas>
     <button id="skip-film" class="chip">跳过开场 ›</button>
     <div id="wish" hidden></div>
@@ -48,7 +53,8 @@
             <div class="noel">Merry Christmas</div>
             <h1><span class="name">秦梦婷</span> <span>圣诞快乐</span></h1>
             <p class="subtitle">这个冬天，想送你一棵会发光的树</p>
-        </header>
+        <button id="discover">✧　点亮星星，开启惊喜</button>
+</header>
 
         <div class="dock" role="group" aria-label="圣诞树操作">
             <button class="dock-btn" id="gallery-btn" type="button"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="4" y="6" width="21" height="24" rx="2" transform="rotate(-10 4 6)" fill="#163452"/><rect x="8" y="6" width="22" height="24" rx="2" fill="#f8e2ad"/><path fill="#183653" stroke="none" d="M10 8h18v16H10z"/><path d="m11 21 5-6 4 4 3-3 4 5"/><circle cx="23" cy="12" r="1.3" fill="currentColor"/></svg><span>相册</span></button>
@@ -66,7 +72,8 @@
             <div class="coach-row" data-g="pinch"><b>🤏</b>捏合看照<span class="tick"></span></div>
             <div class="coach-row" data-g="rotate"><b>👋</b>移手旋转<span class="tick"></span></div>
             <div class="coach-row" data-g="fire"><b>👍</b>点赞烟花<span class="tick"></span></div>
-            <div class="coach-row" data-g="heart"><b>🫶</b>双手比心<span class="tick"></span></div>
+            <div class="coach-row" data-g="peace"><b>✌️</b>剪刀手开场<span class="tick"></span></div>
+            <div class="coach-row" data-g="heart"><b>🫰</b>比心灯海<span class="tick"></span></div>
             <p class="coach-foot" id="coach-foot"></p>
         </div>
 
@@ -119,15 +126,18 @@
             <button class="letter-close" id="letter-close" type="button" aria-label="收起">×</button>
             <div class="letter-mark">✦ ✦ ✦</div>
             <p class="letter-eyebrow">A small wish for 秦梦婷</p>
-            <h2>致 秦梦婷</h2>
+            <h2>致秦梦婷：</h2>
             <div class="letter-divider"></div>
             <div class="letter-body">
                 <p class="letter-greeting">圣诞快乐！</p>
-                <p>愿你所求皆有回应，所行皆是坦途。</p>
-                <p>愿快乐常伴左右，平安顺遂。</p>
-                <p>天冷记得添衣，好好照顾自己。</p>
+<p>这个冬天，我想送你一场《认真的雪》，<br>再偷偷准备一份《天外来物》。</p>
+<p>希望生活中所有美好的《意外》，<br>都能在《刚刚好》的时间出现。</p>
+<p>愿你的烦恼《像风一样》散去，<br>愿你永远拥有奔赴热爱的勇气。</p>
+<p>希望有一天，你能坐在离舞台很近的地方，<br>挥着手里的荧光棒，<br>亲耳听见那个你喜欢了很久的人唱歌。</p>
+<p>也希望那一天，<br>你比今天还要开心。</p>
+
             </div>
-            <p class="letter-sign">愿你一切都好<br><span>2026 · 圣诞夜</span></p>
+            <p class="letter-sign"><span>2026 · 圣诞夜</span></p>
             <button class="upload-btn onboarding-start" id="letter-ok" type="button">收好这封信</button>
         </div>
     </div>
@@ -153,12 +163,13 @@
 <h3>手势操作</h3>
 <dl>
 <div><dt>开镜头</dt><dd>点画面里那只金色手掌，选「开启摄像头」并允许访问。手腕和指尖都要在镜头里，动作做完停一下，识别会慢半拍。</dd></div>
-<div><dt>✊ 握拳</dt><dd>握拳，散开的星光会重新聚成树。</dd></div>
+<div><dt>✊ 握拳</dt><dd>音乐会中握紧拳头约一秒，或轻触画面点「返回」，即可退出灯海。</dd></div>
 <div><dt>🖐️ 张掌</dt><dd>张开手掌，星光散开。</dd></div>
 <div><dt>🤏 捏合</dt><dd>拇指和食指捏一下，其他手指伸开，随机显示一张照片。张开手再捏一次，换下一张。</dd></div>
 <div><dt>👋 移手</dt><dd>手掌左右移动，树跟着转。手掌回到画面中间，旋转就停下。</dd></div>
 <div><dt>👍 点赞</dt><dd>四指握起，拇指朝上，放烟花。放下手等几秒可以再放。</dd></div>
-<div><dt>🫶 比心</dt><dd>两只手食指尖朝上相接，拇指尖朝下相接，星光会变成一颗心。</dd></div>
+<div><dt>✌️ 剪刀手</dt><dd>食指和中指分开伸直，其余手指弯曲，开场后就可以放下手。音乐会会自动播放到票根飘落。</dd></div>
+<div><dt>🫰 比心</dt><dd>拇指和食指在拳头上方交叉，其他三指收起，或双手比心，点亮蓝色爱心和灯海。不开摄像头时，点树顶蓝星，再轻触画面，点「比心」。</dd></div>
 <div><dt>手离开</dt><dd>手离开画面两秒左右，效果会恢复。摄像头小窗可以拖到边上，点一下缩小，再点还原；缩小后摄像头仍在工作，关掉网页才会停止。</dd></div>
 </dl>
 </section>
@@ -176,8 +187,8 @@
 <section id="guide-page-3" hidden>
 <h3>藏起来的小互动</h3>
 <dl>
-<div><dt>流星雨</dt><dd>回到树形后，点树顶那颗金色星星。</dd></div>
-<div><dt>拆礼物</dt><dd>点树下系着蝴蝶结的礼盒，盖子会打开，里面可能是一句祝福，也可能是一张照片。</dd></div>
+<div><dt>星空音乐会</dt><dd>轻触树顶蓝星，听完这段祝福就能收到纪念票。轻触画面可显示或收起操作栏，握拳或点「返回」退出。</dd></div>
+<div><dt>拆礼物</dt><dd>点树下系着蝴蝶结的礼盒，蓝色礼盒藏着可保存的纪念票，其他盒子里面可能是一句祝福，也可能是一张照片。</dd></div>
 <div><dt>星光签名</dt><dd>在树身中间、避开照片的位置，按住不动快速点五下。中途星光会散开，继续点完，最后拼出来的是一个名字。</dd></div>
 <div><dt>按住三秒</dt><dd>按住树身别拖动，三秒后会跳出一颗心。双击画面回到树形。</dd></div>
 <div><dt>放烟花</dt><dd>对镜头竖大拇指就能放。没开摄像头的话，把信读到最后点「收好这封信」，也会放一场。</dd></div>
@@ -196,9 +207,9 @@
 <section id="guide-page-5" hidden>
 <h3>音乐和画面设置</h3>
 <dl>
-<div><dt>背景音乐</dt><dd>第一次点击页面后，钢琴版《平安夜》会开始播放。点「设置」里的「声音开」可以静音，再点一次恢复。音量滑块同时控制音乐和音效。</dd></div>
+<div><dt>背景音乐</dt><dd>拆开礼物后，薛之谦《认真的雪》会开始播放。点「设置」里的「声音开」可以静音，再点一次恢复。音量滑块同时控制音乐和音效。</dd></div>
 <div><dt>换音乐</dt><dd>点「选音乐」，从设备里选一首本地音频（MP3 就行），加载后会循环播放。想换歌再选一次。</dd></div>
-<div><dt>恢复默认</dt><dd>点「恢复默认」回到钢琴版《平安夜》。选过的音乐、音量和开关状态只保存在当前浏览器里，不影响别人打开时的设置。</dd></div>
+<div><dt>恢复默认</dt><dd>点「恢复默认」回到薛之谦《认真的雪》。选过的音乐、音量和开关状态只保存在当前浏览器里，不影响别人打开时的设置。</dd></div>
 <div><dt>画质和雪</dt><dd>「雪量」分少、中、多三档。画质建议用「自动」，它会根据流畅度调整；还是卡就选「低」。切换画质后页面会刷新。</dd></div>
 </dl>
 </section>
@@ -213,7 +224,7 @@
             <button class="letter-close" id="settings-close" type="button" aria-label="关闭">×</button>
             <h2>设置</h2>
             <div class="setting-row">
-                <span>背景音乐<small id="song-name">平安夜 · 轻钢琴</small></span>
+                <span>背景音乐<small id="song-name">认真的雪 · 薛之谦</small></span>
                 <button class="chip" id="sound-btn" type="button">声音开</button>
             </div>
             <div class="setting-row">
@@ -251,8 +262,8 @@
     <div id="gift-intro" hidden>
         <div class="onboarding-card intro-card">
             <div class="gift-picture"><img src="assets/eve.jpg" alt="Merry Christmas，雪夜里的圣诞礼盒"><i></i><i></i><i></i></div>
-            <p class="onboarding-eyebrow">致 秦梦婷</p>
-            <h2>一份给你的圣诞礼物</h2>
+            <p class="onboarding-eyebrow">JOKER XUE　/　致 秦梦婷</p>
+            <h2>天外来物 · 圣诞限定场</h2>
             <button class="upload-btn onboarding-start" id="gift-open" type="button">拆开礼物</button>
         </div>
     </div>
@@ -278,7 +289,8 @@
                 <li><span class="gesture-emoji">🤏</span><strong>捏合手指</strong><span>拇指和食指捏在一起，拉近照片</span></li>
                 <li><span class="gesture-emoji">👋</span><strong>左右移动</strong><span>左右移手旋转，回到中央停下</span></li>
                 <li><span class="gesture-emoji">👍</span><strong>竖起拇指</strong><span>四指握拢，拇指朝上放烟花</span></li>
-                <li><span class="gesture-emoji">🫶</span><strong>双手比心</strong><span>食指尖在上、拇指尖在下，分别相接</span></li>
+                <li><span class="gesture-emoji">✌️</span><strong>剪刀手</strong><span>比一次就能开场，随后放下手</span></li>
+                <li><span class="gesture-emoji">🫰</span><strong>比心</strong><span>拇指食指交叉，其他三指收起，或双手比心</span></li>
             </ul>
             <p class="onboarding-note" id="cam-msg" role="alert" hidden></p>
             <button class="upload-btn onboarding-start" id="cam-start" type="button">开启摄像头，点亮它</button>
@@ -311,7 +323,7 @@
         <div id="status-info">正在点亮…</div>
     </div>
 
-    <script type="module" src="js/main.js"></script>
+    <script type="module" src="js/main.js?v=6"></script>
 <dialog id="annotation"><form method="dialog">
     <h3>写下这段回忆</h3>
     <label>日期<input name="day" type="date"></label>
@@ -319,7 +331,13 @@
     <label>照片背面的留言<textarea name="back" maxlength="160" rows="4" placeholder="写给她的悄悄话"></textarea></label>
     <button class="chip" value="save">保存</button> <button class="chip" value="cancel">取消</button>
 </form></dialog>
-</body>
+<nav id="tour" aria-label="音乐会操作">
+<button id="lights">‹ 返回</button><button id="blue-heart">♡ 比心</button>
+<button id="replay">↻ 重播</button><button id="pass">我的票根</button>
+</nav>
+<canvas id="stage" aria-hidden="true" hidden></canvas>
+<dialog id="ticket" aria-label="秦梦婷的圣诞纪念票"><canvas width="960" height="1340"></canvas><div><button id="backToTree">收起</button><a download="秦梦婷-圣诞纪念票.png">保存票根 ↓</a></div></dialog>
+<script type="module" src="js/concert.js?v=7"></script></body>
 </html>
 
 

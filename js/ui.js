@@ -215,8 +215,10 @@ export function initUI() {
         if (img) img.removeAttribute('src');
     });
 
-    // 浏览器要求音乐必须由用户手势触发：任何第一次点击/触摸都启动一次
-    window.addEventListener('pointerdown', () => startAudio(), { once: true });
+    // 有开场时由拆礼物按钮启动，跳过开场时保留首次触摸启动。
+    window.addEventListener('pointerdown', () => {
+        if (document.getElementById('gift-intro')?.hidden !== false) startAudio();
+    }, { once: true });
 
     window.addEventListener('keydown', onKeyDown);
 

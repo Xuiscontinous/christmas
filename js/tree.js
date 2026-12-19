@@ -161,7 +161,14 @@ export function updateStar(dt = 0.016) {
 
     // 针叶和灯串只在「聚成树」时登场；散开 / 聚焦时平滑淡出，
 
-    const treeVisible = STATE.mode === 'TREE';
+    const treeVisible = STATE.mode === 'TREE'||STATE.stageActive;
+    const cool=STATE.stageBlue||0;
+    if(garland){
+        garland.children[0].material.color.setRGB(2.75-2.34*cool,1.94+.12*cool,.9+3.8*cool);
+        garland.material.color.setRGB(1-.76*cool,1+.3*cool,1+4.6*cool);
+        if(foliage?.children[0])foliage.children[0].material.color.setRGB(2.35-2.08*cool,1.47+.19*cool,.63+3.6*cool);
+    }
+    if(starHalo)starHalo.material.color.setHex(0x66cfff);
     const k = damp(9, dt);
     const sec=STATE.cine??9;
     star.visible=starHalo.visible=sec>=6&&(treeVisible||STATE.mode==="SCATTER");
@@ -221,8 +228,8 @@ function createStar() {
     geometry.center();
 
     const material = new THREE.MeshStandardMaterial({
-        color: 0xffdd88,
-        emissive: 0xffcc75, emissiveIntensity: 1.0,
+        color: 0x9aeaff,
+        emissive: 0x329eff, emissiveIntensity: 1.0,
         metalness: 0.55, roughness: 0.45,
     });
 
@@ -503,7 +510,7 @@ function createGifts() {
         registerInstancedMesh(m);
     }
 
-    const palette = [0xba1427, 0x14643e, 0xe8c766, 0x9b263b, 0xe6dcc9, 0x9c1729].map((c) => new THREE.Color(c));
+    const palette = [0xba1427, 0x127afb, 0xe8c766, 0x9b263b, 0xe6dcc9, 0x9c1729].map((c) => new THREE.Color(c));
 
     for (let i = 0; i < count; i++) {
         const angle = (i / count) * Math.PI * 2 + Math.random() * 0.25;

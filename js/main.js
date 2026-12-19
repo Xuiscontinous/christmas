@@ -4,7 +4,7 @@
 import { CONFIG, STATE, applyQuality } from './config.js';
 import * as THREE from 'three';
 import { initScene, composer, controls, mainGroup, clock, startIntro, updateIntro, renderer, camera } from './scene.js';
-import { createTree, updateStar, celebrate } from './tree.js';
+import { createTree, updateStar, celebrate, star } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
 import { initPhotos, loadInitialPhotos, getPhotoItems } from './photos.js';
 import { updateParticles } from './particle.js';
@@ -119,6 +119,34 @@ document.addEventListener('visibilitychange',()=>{
     cancelAnimationFrame(raf);
     if(!document.hidden){since=performance.now();frames=good=0;clock.getDelta();animate()}
 });
+// Move the camera along its viewing direction while retaining the original orbit.
+const starButton=document.getElementById('star-trigger');
+const starScreen=new THREE.Vector3();
+function positionStarButton(){
+    const active=star.visible&&mainGroup.visible&&STATE.mode==='TREE'&&!isDemoMode();
+    if(starButton.hidden===active)starButton.hidden=!active;
+    if(!active)return;
+    star.getWorldPosition(starScreen).project(camera);
+    const x=Math.round((1+starScreen.x)*innerWidth/2);
+    const y=Math.round((1-starScreen.y)*innerHeight/2);
+    starButton.style.transform='translate3d('+(x-42)+'px,'+(y-42)+'px,0)';
+}
+let orbit, pull=0;
+function concertCamera(dt){
+    const target=STATE.stagePull||0;
+    if(!target&&!orbit)return;
+    if(!orbit)orbit={position:camera.position.clone(),target:controls.target.clone()};
+    pull+=(target-pull)*(STATE.stillStage?1:1-Math.exp(-dt*(target?2.6:5)));
+    if(!target&&pull<.002){
+        camera.position.copy(orbit.position);controls.target.copy(orbit.target);
+        orbit=null;pull=0;return;
+    }
+    const distance=orbit.position.distanceTo(orbit.target);
+    const depth=Math.max(50,26/Math.tan(camera.fov*Math.PI/360));
+    controls.target.copy(orbit.target);
+    controls.target.y+=(6.7-orbit.target.y)*pull;
+    camera.position.copy(orbit.position).sub(orbit.target).setLength(distance+(depth-distance)*pull).add(controls.target);
+}
 function animate() {
     if(document.hidden)return;
     raf=requestAnimationFrame(animate);
@@ -148,19 +176,23 @@ function animate() {
         STATE.photoReveal = Math.min(1, STATE.photoReveal + dt / 1.4);
     }
 
-    updateParticles(dt, STATE.mode, STATE.focusTarget);
+    updateParticles(dt, STATE.stageActive ? "TREE" : STATE.mode, STATE.focusTarget);
     updateSnow(dt);
     updateStar(dt);
     updateBackdrop(dt);
 
     updateIntro(dt);
+    concertCamera(dt);
     controls.update();
     composer.render();
+    positionStarButton();
 }
 
 /** 手势散开时由手的位置驱动旋转，否则缓慢自转。 */
 function updateRotation(dt) {
-    if (STATE.mode !== 'FOCUS' && STATE.mode !== 'HEART' && STATE.hand.detected && !STATE.userControllingCamera) {
+    if (STATE.stageActive) {
+        STATE.rotation.y+=dt*.075;STATE.rotation.x*=Math.exp(-dt*3);
+    } else if (STATE.mode !== 'FOCUS' && STATE.mode !== 'HEART' && STATE.hand.detected && !STATE.userControllingCamera) {
         const targetY = STATE.rotation.y + STATE.hand.x * .65;
         const targetX = STATE.mode==='TREE'?0:STATE.hand.y*Math.PI*.2;
         STATE.rotation.y += (targetY - STATE.rotation.y) * 3.0 * dt;
